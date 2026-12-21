@@ -1,17 +1,40 @@
+<div align="center">
+
 # Claude Profiles
 
-Run several Claude Desktop accounts side by side on one Mac: work, personal, one per client. Each profile has its own sign-in, chats, settings, MCP connectors, Dock icon and color, and they can all be open at once.
+**Every Claude account you use, side by side on one Mac.**
 
-Claude Profiles is a native macOS app (SwiftUI, no dependencies). It also includes:
+Work, personal, one per client: each with its own sign-in, chats, settings and Dock icon, all open at once.
 
-- a menu bar panel;
-- Quick Switch;
-- an Inbox of every Claude Code session across your accounts;
-- 5-hour and weekly plan limits per account;
-- scheduled prompts;
-- a command-line tool.
+[![Download](https://img.shields.io/github/v/release/Rohijulislam/claude-profiles?label=Download&color=d97757)](https://github.com/Rohijulislam/claude-profiles/releases/latest)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black?logo=apple)
+![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A small shell script, `cdp`, does the basics without the app.
+<img src="docs/screenshots/inbox.png" alt="The Inbox: every Claude Code session from every account, with what each one needs from you" width="860">
+
+</div>
+
+## Why it's nice
+
+| | |
+|---|---|
+| 👥 **Accounts side by side** | Each profile is its own Claude, with a tinted Dock icon, so you always know which account you're in. |
+| 📥 **One inbox for every session** | See which Claude Code sessions in any account are working, waiting on your answer (with the question) or done. Reply jumps straight in. |
+| 📊 **Limits at a glance** | Each account's 5-hour and weekly use, with reset times, and a nudge toward the account with room. |
+| ✨ **Ask from anywhere** | ⌃⌥A over any app: type, pick the account, open a chat, a Code session in a project, or a Cowork task. |
+| ⏰ **Scheduled prompts** | Run a prompt on a project at a set time, as any account, even with the app closed. |
+| 🔗 **Sign-in links that land right** | Email, Google and SSO sign-in links ask which profile they're for. |
+| ⌨️ **Keyboard first** | Quick Switch ⌥⌘K, ⌃⌥1–9 per profile, and every shortcut can be changed. |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/profiles.png" alt="All profiles with their 5-hour and weekly limits"><br><sub><b>All Profiles:</b> who's running, signed in as whom, and how much of each plan is left.</sub></td>
+    <td width="50%"><img src="docs/screenshots/activity.png" alt="Activity: time, prompts and tokens per account"><br><sub><b>Activity:</b> time, prompts and tokens per account, from Claude Code's own history.</sub></td>
+  </tr>
+</table>
+
+Claude Profiles is a native macOS app (SwiftUI, no dependencies). It also comes with a menu bar panel, a command-line tool, and `cdp`, a small shell script that does the basics without the app.
 
 > Not made by or affiliated with Anthropic. It works with Claude Desktop as it is today, and a Claude update can change the internals it relies on.
 
@@ -55,7 +78,7 @@ You need Swift 5.9 or later.
 
 ### Option A: build from source (recommended)
 
-This is the easiest way to get it running, because an app you build on your own Mac opens without any security warning.
+An app you build on your own Mac opens without any security warning. To skip building, see [Option B](#option-b-download-the-app).
 
 1. Get the source.
 
@@ -84,9 +107,9 @@ This is the easiest way to get it running, because an app you build on your own 
 
 The build also leaves a `.zip` and a `.dmg` in `app/build/` that you can give to someone else.
 
-### Option B: install a build someone sent you
+### Option B: download the app
 
-1. Open `Claude-Profiles-<version>.dmg` and drag **Claude Profiles** to **Applications**.
+1. Download `Claude-Profiles-<version>.dmg` from the [latest release](https://github.com/Rohijulislam/claude-profiles/releases/latest), open it, and drag **Claude Profiles** to **Applications**.
 2. Open it. The build isn't notarized by Apple, so macOS stops it the first time. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to "Claude Profiles".
 
 To ship builds that open without this step, sign them with an Apple Developer ID; see [Signing builds for others](CONTRIBUTING.md#signing-builds-for-others).
