@@ -11,9 +11,12 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-<img src="docs/screenshots/inbox.png" alt="The Inbox: every Claude Code session from every account, with what each one needs from you" width="860">
+<img src="docs/screenshots/demo.gif" alt="A tour of Claude Profiles: the Inbox, profiles with plan limits, Quick Switch, Ask Anywhere, scheduled prompts and Activity" width="880">
 
 </div>
+
+> [!NOTE]
+> **Under active development.** New features land often, and things may change between releases. Bug reports, ideas and pull requests are welcome: open an [issue](https://github.com/Rohijulislam/claude-profiles/issues) or see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Why it's nice
 
@@ -29,10 +32,85 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/screenshots/inbox.png" alt="The Inbox: every Claude Code session from every account"><br><sub><b>Inbox:</b> every Claude Code session from every account, and what each needs from you.</sub></td>
     <td width="50%"><img src="docs/screenshots/profiles.png" alt="All profiles with their 5-hour and weekly limits"><br><sub><b>All Profiles:</b> who's running, signed in as whom, and how much of each plan is left.</sub></td>
-    <td width="50%"><img src="docs/screenshots/activity.png" alt="Activity: time, prompts and tokens per account"><br><sub><b>Activity:</b> time, prompts and tokens per account, from Claude Code's own history.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/activity.png" alt="Activity: time, prompts and tokens per account" width="60%"><br><sub><b>Activity:</b> time, prompts and tokens per account, from Claude Code's own history.</sub></td>
   </tr>
 </table>
+
+## Everything it does
+
+<details open>
+<summary><b>👥 Profiles</b></summary>
+
+- **Isolated accounts:** each profile has its own sign-in, chats, settings, MCP servers, extensions and Claude Code data, all running at once.
+- **Its own Dock icon:** every profile runs from its own copy of Claude with a tinted icon in one of 20 colors (or any custom color).
+- **Types:** group profiles as Work, Personal, Client or your own types, each with a color, symbol and default note.
+- **Start from another profile:** a new profile can copy another's settings, MCP servers, skills and agents. Sign-ins and chats are never copied.
+- **Grid or list:** live status, account email, memory use and plan limits on every card. Drag cards to set your own order.
+- **Adopt existing folders:** a `Claude-<name>` folder you made by hand becomes a profile, keeping its sign-in and chats.
+- **Shared or separate Claude Code data:** choose per profile, so sessions show up however you open it.
+
+</details>
+
+<details open>
+<summary><b>📥 Claude Code, across accounts</b></summary>
+
+- **Inbox (⌃⌥I):** every session from every account, grouped as *Needs you* (with Claude's question), *Ready for review*, *Working now* (with a live timer) and *Done today* (with its summary).
+- **Alerts:** an optional notification when a session needs you or finishes. Click it to land in that session, in the right account.
+- **Jump back in:** recent sessions open with one click in the profile they ran in.
+- **Menu bar count:** the menu bar icon shows how many sessions are waiting on you.
+
+</details>
+
+<details open>
+<summary><b>✨ Ask and automate</b></summary>
+
+- **Ask Anywhere (⌃⌥A):** a prompt bar over any app. Pick the account with Tab, then press ↩ for a chat, ⌘↩ for a Code session in a recent project, or ⌥↩ for a Cowork task. It skips accounts at their limit.
+- **Scheduled prompts:** once, daily, weekdays or weekly, in a chosen folder, as a chosen account, with Read only, Edit files or Auto permissions. They run on time with the app closed and catch up after sleep. Every run's answer and log are kept.
+- **Services menu:** select text in any app › Services › *Ask Claude…*, or right-click a folder in Finder › *New Claude Code Session Here*.
+
+</details>
+
+<details open>
+<summary><b>📊 Limits and activity</b></summary>
+
+- **Plan limits:** each account's 5-hour and weekly use with reset times, model limits (Opus, Sonnet), and a pointer to the account with room when one is full.
+- **Activity:** active time, prompts, tokens and sessions per account, for today, 7 or 30 days, with charts, top projects, your busiest hours and CSV export.
+- **Memory and CPU:** per profile, on cards, in details and in the menu bar.
+- **Free up disk space:** every profile downloads its own ~12 GB Claude VM. Identical files can share disk space, saving up to ~12 GB per extra profile.
+
+</details>
+
+<details open>
+<summary><b>⌨️ Speed and control</b></summary>
+
+- **Quick Switch (⌥⌘K):** a Spotlight-style switcher with each account's limits. ⌘↩ opens a new chat, ⌥↩ a new Code session.
+- **Global shortcuts:** ⌃⌥1–9 by position, or a key of your own per profile. Every shortcut is re-recordable, and clashes with other apps are flagged.
+- **Menu bar panel:** every profile's state, recent sessions, and one-click chat or Code session.
+- **Sign-in routing:** email, Google and SSO sign-in links ask which profile they're for.
+- **Update watchdog:** if Claude's updater reopens a profile on the wrong account, it's put back.
+- **Open at login:** for the app, and for chosen profiles.
+- **Spotlight launchers:** "Claude Work", "Claude Personal", and so on.
+- **Command line:** `claude-profiles list`, `limits`, `agents`, `activity`, `schedule`, and more.
+
+</details>
+
+## Roadmap
+
+Planned or being explored (no dates):
+
+- [ ] Limit alerts at 80% and 95%, and "your limit reset" notifications
+- [ ] Pace estimate: when an account will run out at the current rate
+- [ ] Plan usage in the menu bar icon
+- [ ] Limit history charts per account
+- [ ] Search across every account's sessions
+- [ ] Workspaces: open or quit a set of profiles together
+- [ ] Notarized builds that open without the security prompt
+
+Have an idea? [Open an issue](https://github.com/Rohijulislam/claude-profiles/issues).
 
 Claude Profiles is a native macOS app (SwiftUI, no dependencies). It also comes with a menu bar panel, a command-line tool, and `cdp`, a small shell script that does the basics without the app.
 
@@ -42,16 +120,18 @@ Claude Profiles is a native macOS app (SwiftUI, no dependencies). It also comes 
 
 ## Contents
 
-1. [Requirements](#requirements)
-2. [Install](#install)
-3. [First run](#first-run)
-4. [Everyday use](#everyday-use)
-5. [Command line](#command-line)
-6. [The `cdp` script](#the-cdp-script)
-7. [Update and uninstall](#update-and-uninstall)
-8. [Troubleshooting](#troubleshooting)
-9. [Develop and change it](#develop-and-change-it)
-10. [Where things are stored](#where-things-are-stored)
+1. [Everything it does](#everything-it-does)
+2. [Roadmap](#roadmap)
+3. [Requirements](#requirements)
+4. [Install](#install)
+5. [First run](#first-run)
+6. [Everyday use](#everyday-use)
+7. [Command line](#command-line)
+8. [The `cdp` script](#the-cdp-script)
+9. [Update and uninstall](#update-and-uninstall)
+10. [Troubleshooting](#troubleshooting)
+11. [Develop and change it](#develop-and-change-it)
+12. [Where things are stored](#where-things-are-stored)
 
 The full feature list is in [app/README.md](app/README.md). How to make changes is in [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
 
