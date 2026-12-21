@@ -1,0 +1,277 @@
+# Claude Profiles
+
+Run several Claude Desktop accounts side by side on one Mac: work, personal, one per client. Each profile has its own sign-in, chats, settings, MCP connectors, Dock icon and color, and they can all be open at once.
+
+Claude Profiles is a native macOS app (SwiftUI, no dependencies). It also includes:
+
+- a menu bar panel;
+- Quick Switch;
+- an Inbox of every Claude Code session across your accounts;
+- 5-hour and weekly plan limits per account;
+- scheduled prompts;
+- a command-line tool.
+
+A small shell script, `cdp`, does the basics without the app.
+
+> Not made by or affiliated with Anthropic. It works with Claude Desktop as it is today, and a Claude update can change the internals it relies on.
+
+---
+
+## Contents
+
+1. [Requirements](#requirements)
+2. [Install](#install)
+3. [First run](#first-run)
+4. [Everyday use](#everyday-use)
+5. [Command line](#command-line)
+6. [The `cdp` script](#the-cdp-script)
+7. [Update and uninstall](#update-and-uninstall)
+8. [Troubleshooting](#troubleshooting)
+9. [Develop and change it](#develop-and-change-it)
+10. [Where things are stored](#where-things-are-stored)
+
+The full feature list is in [app/README.md](app/README.md). How to make changes is in [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+
+---
+
+## Requirements
+
+- **To run it:**
+  - macOS 13 Ventura or later, on Apple Silicon or Intel.
+  - [Claude Desktop](https://claude.ai/download) installed in `/Applications`.
+- **To build it from source, also:**
+  - Xcode 15 or later (free from the App Store), or the Command Line Tools: `xcode-select --install`.
+  - A universal build (Apple Silicon + Intel in one app) needs full Xcode. With only the Command Line Tools, use `--native` (see below).
+
+Check your toolchain:
+
+```bash
+swift --version
+```
+
+You need Swift 5.9 or later.
+
+## Install
+
+### Option A: build from source (recommended)
+
+This is the easiest way to get it running, because an app you build on your own Mac opens without any security warning.
+
+1. Get the source.
+
+   ```bash
+   git clone https://github.com/Rohijulislam/claude-profiles.git
+   cd claude-profiles/app
+   ```
+
+   Or download the folder and `cd` into its `app` folder.
+
+2. Build and install it.
+
+   ```bash
+   scripts/build.sh --install
+   ```
+
+   This compiles a release build and copies **Claude Profiles.app** to `/Applications`. Then it opens the app.
+
+   If you only have the Command Line Tools, build for this Mac only:
+
+   ```bash
+   scripts/build.sh --native --install
+   ```
+
+3. Find the app in your menu bar (two overlapping people) and in `/Applications`.
+
+The build also leaves a `.zip` and a `.dmg` in `app/build/` that you can give to someone else.
+
+### Option B: install a build someone sent you
+
+1. Open `Claude-Profiles-<version>.dmg` and drag **Claude Profiles** to **Applications**.
+2. Open it. The build isn't notarized by Apple, so macOS stops it the first time. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to "Claude Profiles".
+
+To ship builds that open without this step, sign them with an Apple Developer ID; see [Signing builds for others](CONTRIBUTING.md#signing-builds-for-others).
+
+## First run
+
+1. **Create a profile.** Click **New Profile** (⌘N), give it a name such as "Work", pick a color, and click **Create & Open**.
+   - The profile gets its own copy of Claude with a tinted Dock icon.
+   - Its Claude Code setup can start from another profile's settings. Sign-ins and chats are never copied.
+2. **Sign in** in the new Claude window with that account.
+   - If you sign in by email link, Google or SSO, a popup asks which profile the link is for. Pick the one you just made; it's usually preselected, so Return is enough.
+3. **Keep the app running.** It lives in the menu bar after you close its window. Turn on **Settings › General › Open at login** so link routing, shortcuts and update protection keep working.
+
+Your existing Claude install becomes the **Default** profile. It's never changed.
+
+**macOS may ask a few things the first time:**
+
+| Prompt | Why | When |
+|---|---|---|
+| "Claude Profiles wants to control Claude" | To hand a sign-in link to the right running profile | First sign-in link |
+| "Claude Profiles wants to use Claude Safe Storage" (keychain) | To read each account's plan limits from claude.ai | Only if you turn on plan limits. Click **Always Allow**. It asks again after each new build. |
+| Notifications | Alerts from the Inbox and scheduled prompts | Only if you turn alerts on |
+
+## Everyday use
+
+| To | Do this |
+|---|---|
+| Switch to a profile from anywhere | ⌥⌘K (Quick Switch), type a few letters, press ↩ |
+| Open profile 1–9 | ⌃⌥1 … ⌃⌥9 (in your drag-to-arrange order) |
+| Ask Claude in any account | ⌃⌥A, type, Tab to pick the account, then ↩ for a chat, ⌘↩ for a Code session or ⌥↩ for a Cowork task |
+| See what every Claude Code session needs | ⌃⌥I (Inbox): working, needs you, ready for review, done |
+| Run a prompt at a set time | Schedules (⇧⌘S) › New Schedule |
+| See 5-hour and weekly limits | Click **Show Limits** once; the meters appear on every card |
+| Open the menu bar panel | ⌃⌥M |
+| See every shortcut | ⌘/ in the app; change them in Settings › Keyboard |
+
+**Opening a profile from Terminal or Spotlight:** each profile gets a launcher in `~/Applications`, named "Claude Work" for a profile called Work:
+
+```bash
+open -a "Claude Work"
+```
+
+Avoid `open -n /Applications/Claude.app --args --user-data-dir=…`. That runs the profile *inside* the main Claude app, and then the Dock's Claude icon brings it up instead of Default. If you do it anyway, the app offers **Reopen in Own App**.
+
+**Scheduled prompts** run Claude Code on their own, so each account signs in to Claude Code once. In Schedules, click **Set Up…** next to the account; Terminal opens with its email filled in.
+
+## Command line
+
+The app's own binary is also a command-line tool. To link it once:
+
+```bash
+sudo ln -sf "/Applications/Claude Profiles.app/Contents/MacOS/ClaudeProfiles" /usr/local/bin/claude-profiles
+```
+
+Then:
+
+```bash
+claude-profiles list                                    # profiles, accounts, running or not
+claude-profiles add "Client Acme" --type Client --color teal
+claude-profiles launch Client-Acme
+claude-profiles open Work 'claude://claude.ai/new'      # send a link to one profile
+claude-profiles limits                                  # 5-hour and weekly use per account
+claude-profiles agents                                  # Claude Code sessions by state
+claude-profiles activity 7                              # time, prompts and projects
+claude-profiles storage                                 # disk use per profile
+claude-profiles schedule list
+claude-profiles remove Client-Acme --delete-data        # data goes to the Trash
+claude-profiles help
+```
+
+## The `cdp` script
+
+`cdp` in this folder is a dependency-free bash version of the basics. It uses the same folders, so profiles made with either tool show up in both.
+
+```bash
+./cdp add work              # create a profile
+./cdp launch work           # launch it, or bring it forward
+./cdp list
+./cdp open work 'claude://...'
+./cdp router install        # ask which profile gets claude:// links (if you don't use the app)
+./cdp remove work [--data]
+```
+
+## Update and uninstall
+
+**Update** from source:
+
+```bash
+cd claude-profiles/app
+git pull
+scripts/build.sh --install
+```
+
+Your profiles, settings and schedules are kept.
+
+When Claude Desktop updates itself, each profile's copy refreshes the next time you open that profile. A copy is never downgraded.
+
+**Uninstall:**
+
+1. Quit Claude Profiles: menu bar › power icon › Quit.
+2. Turn off its login item and scheduled-prompt agent, then delete the app:
+
+   ```bash
+   "/Applications/Claude Profiles.app/Contents/MacOS/ClaudeProfiles" login-item off
+   launchctl bootout gui/$(id -u)/local.claude-profiles.schedules 2>/dev/null
+   rm -f ~/Library/LaunchAgents/local.claude-profiles.schedules.plist
+   rm -rf "/Applications/Claude Profiles.app"
+   ```
+
+3. Optionally, remove the app's own files: the Claude copies, Spotlight launchers and preferences.
+
+   ```bash
+   rm -rf ~/Library/Application\ Support/claude-profiles
+   rm -rf ~/Applications/Claude\ *.app
+   defaults delete local.claude-profiles
+   ```
+
+   Check what's in `~/Applications` before running the second line: it removes every app there whose name starts with "Claude ".
+
+4. Your profiles' data (sign-ins, chats) stays in `~/Library/Application Support/Claude-<name>/`. Delete those folders only if you're sure. Your main Claude install is never touched.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Claude Profiles can't be opened" on another Mac | System Settings › Privacy & Security › **Open Anyway**, or build it on that Mac |
+| A sign-in link opened the wrong profile | Settings › Integrations › turn on **Ask which profile opens claude:// links**. Claude takes the link handler back when it starts; the app reclaims it within seconds. |
+| The Dock's Claude opens a profile, not Default | That profile was opened with `open -n Claude.app --args …`. Click **Reopen in Own App** in the banner. |
+| A profile doesn't show its Code sessions | Edit the profile › **Claude Code**. "Shared with your main Claude" uses `~/.claude`; "Separate" uses the profile's own folder. Pick the one where its sessions are. |
+| Plan limits say keychain access was declined | Click **Try Again** in the banner and choose **Always Allow** |
+| A scheduled prompt failed with "not signed in" | Schedules › **Set Up…** next to that account, then **Run Now** |
+| A shortcut is marked "used by another app" | Settings › Keyboard: record a different one |
+| macOS blocked handing a link to Claude | System Settings › Privacy & Security › Automation › allow Claude Profiles to control Claude |
+
+## Develop and change it
+
+```bash
+cd claude-profiles/app
+swift build                        # debug build, a few seconds
+swift test                         # the test suite
+.build/debug/ClaudeProfiles list   # run the CLI from the debug build
+scripts/build.sh --native --install   # build the real app and try it
+```
+
+No Xcode project is needed. `Package.swift` defines one executable target, and `scripts/build.sh` wraps it in a `.app` (Info.plist, icon, signature). To use Xcode anyway, run `open Package.swift`.
+
+**Code layout:**
+
+```
+claude-profiles/
+├── README.md            this file
+├── CONTRIBUTING.md      how to make and test changes
+├── cdp                  the bash version
+└── app/
+    ├── Package.swift
+    ├── VERSION          the version number shown in the app
+    ├── scripts/
+    │   ├── build.sh     builds, signs, packages and installs
+    │   └── make-icon.swift
+    ├── Sources/ClaudeProfiles/
+    │   ├── Entry.swift  app or CLI, depending on the arguments
+    │   ├── CLI.swift    the command-line tool
+    │   ├── Core/        no UI: profiles, launching, accounts, limits, schedules…
+    │   └── UI/          SwiftUI: window, menu bar, Quick Switch, Inbox, settings…
+    └── Tests/ClaudeProfilesTests/
+```
+
+Where to start for common changes, the rules that keep profiles safe, and how to send changes are in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+## Where things are stored
+
+| What | Where |
+|---|---|
+| A profile's Claude data (sign-in, chats, settings) | `~/Library/Application Support/Claude-<name>/` |
+| Its marker and settings (name, color, type) | `…/Claude-<name>/.cdp-profile` (JSON) |
+| Its Claude Code data, when set to "Separate" | `…/Claude-<name>/claude-config/` |
+| Claude Code data, when "Shared" (and for Default) | `~/.claude/` |
+| Its copy of Claude.app (tinted icon) | `~/Library/Application Support/claude-profiles/apps/Claude-<name>.app` |
+| Spotlight launcher | `~/Applications/Claude <Name>.app` |
+| Types, activity, limits, schedules and run logs | `~/Library/Application Support/claude-profiles/` |
+| Scheduled-prompt timer | `~/Library/LaunchAgents/local.claude-profiles.schedules.plist` |
+| Preferences (shortcuts, order, toggles) | `defaults read local.claude-profiles` |
+
+A `Claude-*` folder is treated as a profile only if it contains `.cdp-profile`. Other folders are never touched; ones that look like Claude data are offered for adoption.
+
+## License
+
+[MIT](LICENSE) © 2026 MD Rohejul Islam

@@ -1,0 +1,225 @@
+#!/bin/bash
+# cdp — run several isolated Claude Desktop profiles on macOS, with a
+# claude:// link router so email/SSO "Open Claude" links reach the right one.
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+SRC_APP="${CDP_SRC_APP:-/Applications/Claude.app}"
+DATA="${CDP_DATA:-$HOME/Library/Application Support}"
+APPS="$DATA/claude-profiles/apps"
+ROUTER="$DATA/claude-profiles/Claude Link Router.app"
+ROUTER_ID="dev.cdp.linkrouter"
+MARKER=".cdp-profile"
+
+die() { echo "cdp: $*" >&2; exit 1; }
+
+valid_name() { [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || die "name must be letters, digits, - or _"; }
+pdir()  { echo "$DATA/Claude-$1"; }
+# CLAUDE_CONFIG_DIR only for a profile set to keep Claude Code separate (its
+# marker says "claudeCode": "separate"). Otherwise it shares ~/.claude, the
+# same as `open -n Claude.app --args --user-data-dir=...`, so sessions match
+# however the profile is opened. Claude Profiles writes this setting.
+code_dir() {
+  local d; d="$(pdir "$1")"
+  grep -q '"claudeCode" *: *"separate"' "$d/$MARKER" 2>/dev/null && echo "$d/claude-config"
+  return 0
+}
+clone() { echo "$APPS/Claude-$1.app"; }
+profiles() {
+  local d
+  for d in "$DATA"/Claude-*/; do
+    [ -f "${d}$MARKER" ] && basename "${d%/}" | sed 's/^Claude-//'
+  done
+}
+require_profile() { [ -f "$(pdir "$1")/$MARKER" ] || die "no such profile: $1 (try: cdp list)"; }
+
+# PID of the running clone for a profile, matched on its --user-data-dir.
+pid_of() {
+  local dir; dir="$(pdir "$1")"
+  ps -axo pid=,command= | grep -F -- "--user-data-dir=$dir" | grep -v grep \
+    | grep -F "/Contents/MacOS/" | grep -v -E "Helper|crashpad" | awk '{print $1}' | head -1
+}
+
+ensure_clone() {
+  local c; c="$(clone "$1")"
+  [ -d "$SRC_APP" ] || die "Claude Desktop not found at $SRC_APP"
+  mkdir -p "$APPS"
+  if [ ! -d "$c" ]; then
+    cp -cR "$SRC_APP" "$c" 2>/dev/null || cp -R "$SRC_APP" "$c" || die "could not clone Claude.app"
+    echo "cloned Claude.app -> $c"
+  else
+    # Re-clone only if the default install is newer than the clone and the
+    # profile isn't running (never replace a self-updated or live clone).
+    local v_src v_clone
+    v_src=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$SRC_APP/Contents/Info.plist" 2>/dev/null)
+    v_clone=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$c/Contents/Info.plist" 2>/dev/null)
+    if [ "$v_src" != "$v_clone" ] && [ -z "$(pid_of "$1")" ] \
+       && [ "$(printf '%s\n%s\n' "$v_clone" "$v_src" | sort -V | tail -1)" = "$v_src" ]; then
+      rm -rf "$c" && cp -cR "$SRC_APP" "$c" 2>/dev/null || cp -R "$SRC_APP" "$c"
+      echo "updated clone to $v_src"
+    fi
+  fi
+}
+
+cmd_add() {
+  local name="${1:-}"; [ -n "$name" ] || die "usage: cdp add <name>"
+  valid_name "$name"
+  local d; d="$(pdir "$name")"
+  mkdir -p "$d/claude-config"
+  touch "$d/$MARKER"
+  ensure_clone "$name"
+  echo "profile '$name' ready. Launch with: cdp launch $name"
+}
+
+cmd_launch() {
+  local name="${1:-}"; [ -n "$name" ] || die "usage: cdp launch <name>"
+  require_profile "$name"
+  local pid; pid="$(pid_of "$name")"
+  if [ -n "$pid" ]; then
+    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" >/dev/null 2>&1
+    echo "'$name' already running (pid $pid), focused."
+    return
+  fi
+  ensure_clone "$name"
+  local d; d="$(pdir "$name")"
+  local cfg; cfg="$(code_dir "$name")"
+  if [ -n "$cfg" ]; then
+    open -n --env "CLAUDE_CONFIG_DIR=$cfg" -a "$(clone "$name")" --args "--user-data-dir=$d"
+  else
+    open -n -a "$(clone "$name")" --args "--user-data-dir=$d"
+  fi
+  echo "launched '$name'."
+  # Claude re-registers itself for claude:// on start; take it back for the router.
+  [ -d "$ROUTER" ] && ( sleep 5; set_handler ) >/dev/null 2>&1 &
+}
+
+# Deliver a claude:// URL to one specific profile.
+cmd_open() {
+  local name="${1:-}" url="${2:-}"; [ -n "$name" ] && [ -n "$url" ] || die "usage: cdp open <name> <claude://...>"
+  require_profile "$name"
+  case "$url" in claude://*) ;; *) die "url must start with claude://";; esac
+  local d bin; d="$(pdir "$name")"
+  ensure_clone "$name"
+  bin="$(clone "$name")/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$(clone "$name")/Contents/Info.plist")"
+  # Direct exec: if the profile is running, Electron's single-instance lock
+  # forwards the argv (incl. the URL) to it; otherwise it starts with the URL.
+  local cfg; cfg="$(code_dir "$name")"
+  (
+    if [ -n "$cfg" ]; then export CLAUDE_CONFIG_DIR="$cfg"; fi
+    exec nohup "$bin" "--user-data-dir=$d" "$url" >/dev/null 2>&1
+  ) &
+  echo "sent link to '$name'."
+}
+
+# Called by the router app with the clicked URL: ask which profile gets it.
+cmd_route() {
+  local url="${1:-}"; [ -n "$url" ] || die "usage: cdp route <claude://...>"
+  local list=() p mark
+  while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    mark=""; [ -n "$(pid_of "$p")" ] && mark=" (running)"
+    list+=("$p$mark")
+  done < <(profiles)
+  [ ${#list[@]} -gt 0 ] || die "no profiles"
+  local choice
+  if [ ${#list[@]} -eq 1 ]; then choice="${list[0]}"; else
+    local as_list; as_list=$(printf '"%s", ' "${list[@]}"); as_list="{${as_list%, }}"
+    choice=$(osascript -e "activate" -e "set r to choose from list $as_list with title \"Claude link\" with prompt \"Open this Claude link in which profile?\" OK button name \"Open\"" -e 'if r is false then return ""' -e 'return item 1 of r' 2>/dev/null)
+  fi
+  [ -n "$choice" ] || exit 0
+  cmd_open "${choice% (running)}" "$url"
+}
+
+set_handler() {
+  local f; f="$(mktemp -t cdphandler).swift"
+  cat > "$f" <<EOF
+import CoreServices
+LSSetDefaultHandlerForURLScheme("claude" as CFString, "$ROUTER_ID" as CFString)
+EOF
+  swiftc -o "${f%.swift}" "$f" 2>/dev/null && "${f%.swift}"
+  rm -f "$f" "${f%.swift}"
+}
+
+cmd_router() {
+  case "${1:-}" in
+    install)
+      mkdir -p "$(dirname "$ROUTER")"; rm -rf "$ROUTER"
+      local src; src="$(mktemp -t cdprouter).applescript"
+      cat > "$src" <<EOF
+on open location theURL
+	try
+		do shell script "/bin/bash " & quoted form of "$SELF" & " route " & quoted form of theURL
+	end try
+end open location
+on run
+end run
+EOF
+      osacompile -o "$ROUTER" "$src" || die "osacompile failed"; rm -f "$src"
+      local pl="$ROUTER/Contents/Info.plist"
+      /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ROUTER_ID" "$pl" 2>/dev/null \
+        || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $ROUTER_ID" "$pl"
+      /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$pl" 2>/dev/null
+      /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" \
+        -c "Add :CFBundleURLTypes:0 dict" \
+        -c "Add :CFBundleURLTypes:0:CFBundleURLName string Claude Link" \
+        -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+        -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string claude" "$pl" >/dev/null
+      codesign --force --sign - "$ROUTER" >/dev/null 2>&1
+      /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$ROUTER"
+      [ -n "${CDP_SKIP_HANDLER:-}" ] || set_handler
+      echo "router installed; claude:// links now ask which profile to use."
+      ;;
+    uninstall)
+      rm -rf "$ROUTER"
+      echo "router removed. Open any Claude once to let it reclaim claude:// links."
+      ;;
+    status)
+      [ -d "$ROUTER" ] && echo "router: installed ($ROUTER)" || echo "router: not installed"
+      ;;
+    *) die "usage: cdp router install|uninstall|status";;
+  esac
+}
+
+cmd_list() {
+  local p any=0
+  while IFS= read -r p; do
+    [ -z "$p" ] && continue; any=1
+    local pid; pid="$(pid_of "$p")"
+    if [ -n "$pid" ]; then printf '%-20s running (pid %s)\n' "$p" "$pid"; else printf '%-20s stopped\n' "$p"; fi
+  done < <(profiles)
+  [ $any -eq 1 ] || echo "no profiles yet. Create one: cdp add <name>"
+}
+
+cmd_remove() {
+  local name="${1:-}"; [ -n "$name" ] || die "usage: cdp remove <name> [--data]"
+  require_profile "$name"
+  [ -z "$(pid_of "$name")" ] || die "'$name' is running; quit it first"
+  rm -rf "$(clone "$name")"
+  if [ "${2:-}" = "--data" ]; then
+    rm -rf "$(pdir "$name")"; echo "removed '$name' including its data."
+  else
+    rm -f "$(pdir "$name")/$MARKER"
+    echo "removed '$name' clone; data kept at $(pdir "$name") (use --data to delete it)."
+  fi
+}
+
+case "${1:-}" in
+  add) shift; cmd_add "$@";;
+  launch) shift; cmd_launch "$@";;
+  open) shift; cmd_open "$@";;
+  route) shift; cmd_route "$@";;
+  router) shift; cmd_router "$@";;
+  list|ls) cmd_list;;
+  remove|rm) shift; cmd_remove "$@";;
+  *) cat <<'EOF'
+cdp — isolated Claude Desktop profiles
+  cdp add <name>              create a profile (clones Claude.app)
+  cdp launch <name>           launch or focus a profile
+  cdp list                    list profiles
+  cdp open <name> <url>       send a claude:// link to one profile
+  cdp router install          make claude:// links ask which profile to use
+  cdp router uninstall|status
+  cdp remove <name> [--data]  remove clone (and optionally data)
+EOF
+  ;;
+esac
