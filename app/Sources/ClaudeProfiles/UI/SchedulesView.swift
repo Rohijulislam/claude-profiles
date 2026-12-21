@@ -496,6 +496,9 @@ struct ScheduleEditor: View {
         }
         .frame(width: 600, height: 720)
         .onAppear(perform: load)
+        // Escape always cancels. Without this, Escape in the Name field ends
+        // editing as a submit, and the sheet's default button saved it.
+        .onExitCommand { dismiss() }
     }
 
     private var valid: Bool {
