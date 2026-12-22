@@ -47,6 +47,7 @@ struct ShortcutsSheet: View {
         Item(keys: "⌘0", label: "All profiles"),
         Item(keys: "⇧⌘R", label: "Running"),
         Item(keys: "⇧⌘A", label: "Activity"),
+        Item(keys: "⇧⌘G", label: "Git Identity"),
         Item(keys: "⌃⌘1", label: "Show as grid"),
         Item(keys: "⌃⌘2", label: "Show as list"),
         Item(keys: "⇧⌘T", label: "Manage types"),

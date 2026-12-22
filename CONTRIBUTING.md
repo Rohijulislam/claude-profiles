@@ -53,6 +53,7 @@ app/Sources/ClaudeProfiles/
 | `PlanLimits.swift` | 5-hour and weekly limits from claude.ai, keychain and cookie handling |
 | `AgentInbox.swift`, `Notifier.swift` | Reading Claude's session records into the Inbox; notifications |
 | `Schedules.swift`, `ScheduleRunner.swift` | Scheduled prompts: timing, the launchd agent, running `claude -p` |
+| `GitIdentity.swift` | Git identities: folder rules, checking repositories, the pre-commit hook |
 | `SavedPrompts.swift` | Saved prompts: the file, search, tags and `{{blanks}}` |
 | `CodeHistory.swift`, `Insights.swift`, `Activity.swift` | Activity numbers from Claude Code transcripts and window time |
 | `Shortcuts.swift`, `HotKey.swift` | Global shortcuts and their defaults |
@@ -70,7 +71,7 @@ app/Sources/ClaudeProfiles/
 | `MenuBarContent.swift` | The menu bar panel |
 | `QuickSwitcher.swift`, `AskBar.swift` | The floating panels (⌥⌘K, ⌃⌥A) |
 | `PromptPicker.swift` | Ask Anywhere's saved-prompt list and blank filling |
-| `InboxView.swift`, `SchedulesView.swift`, `PromptsView.swift`, `ActivityView.swift` | Those sections |
+| `InboxView.swift`, `SchedulesView.swift`, `PromptsView.swift`, `IdentityView.swift`, `ActivityView.swift` | Those sections |
 | `ProfileDetails.swift`, `ProfileEditor.swift`, `SettingsView.swift` | Sheets and Settings |
 
 ## Where to start for common changes
@@ -103,7 +104,7 @@ These are what make profiles trustworthy. Please don't break them.
 ## Test without touching your real accounts
 
 - **Unit tests** cover parsing, schedules, routing, limits and the Inbox with temporary folders and fake data. Some hooks help:
-  - `Schedules.root` and `PromptLibrary.root` point their storage at a scratch folder.
+  - `Schedules.root`, `PromptLibrary.root` and `GitIdentityConfig.root` point their storage at a scratch folder.
   - `ProcessScanner.snapshot(of:for:mainApp:)` takes fake processes.
   - `UserDefaults` key `claudeCLIPath` swaps in a stand-in `claude`; see `ScheduleTests.testRunEndToEndWithStandInClaude`.
 - **For anything that launches Claude,** use a throwaway profile and remove it afterwards:

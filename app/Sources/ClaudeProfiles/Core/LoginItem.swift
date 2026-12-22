@@ -27,6 +27,7 @@ enum SettingKey {
     static let alertFinished = "agentAlertFinished"
     static let alertsInFront = "agentAlertsInFront"
     static let inboxDismissed = "inboxDismissed"
+    static let identityAlerted = "identityAlerted"
 
     static func bool(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value

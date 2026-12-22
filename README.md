@@ -27,6 +27,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 | 📊 **Limits at a glance** | Each account's 5-hour and weekly use, with reset times, and a nudge toward the account with room. |
 | ✨ **Ask from anywhere** | ⌃⌥A over any app: type, pick the account, open a chat, a Code session in a project, or a Cowork task. |
 | 🔖 **Saved prompts** | Keep the prompts you repeat. ⌃⌥P over any app: find one, fill in its blanks, send it to any account. |
+| 🪪 **Right Git identity** | Flags projects that would commit with the wrong email, fixes them in one click, and can stop the commit. |
 | ⏰ **Scheduled prompts** | Run a prompt on a project at a set time, as any account, even with the app closed. |
 | 🔗 **Sign-in links that land right** | Email, Google and SSO sign-in links ask which profile they're for. |
 | ⌨️ **Keyboard first** | Quick Switch ⌥⌘K, ⌃⌥1–9 per profile, and every shortcut can be changed. |
@@ -38,6 +39,10 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/activity.png" alt="Activity: time, prompts and tokens per account" width="60%"><br><sub><b>Activity:</b> time, prompts and tokens per account, from Claude Code's own history.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/git-identity.png" alt="Git Identity: two projects flagged with the wrong email, each with a Fix button"><br><sub><b>Git Identity:</b> projects that would commit with the wrong email, and one click to fix them.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/commit-stopped.png" alt="Terminal: a commit with the wrong email is stopped, fixed with the printed command, then goes through"><br><sub><b>Stop wrong commits:</b> the commit is blocked in any terminal, with the command that fixes it.</sub></td>
   </tr>
 </table>
 
@@ -63,6 +68,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 - **Alerts:** an optional notification when a session needs you or finishes. Click it to land in that session, in the right account.
 - **Jump back in:** recent sessions open with one click in the profile they ran in.
 - **Menu bar count:** the menu bar icon shows how many sessions are waiting on you.
+- **Git Identity (⇧⌘G):** say which name and email belong to which folders. Projects set to commit as someone else are flagged, with one click to fix them, and *Stop wrong commits* blocks the commit itself.
 
 </details>
 
@@ -226,6 +232,7 @@ Your existing Claude install becomes the **Default** profile. It's never changed
 | Save a prompt | ⌘D in Ask Claude, or Prompts (⇧⌘P) › New Prompt (⌥⌘N) |
 | See what every Claude Code session needs | ⌃⌥I (Inbox): working, needs you, ready for review, done |
 | Run a prompt at a set time | Schedules (⇧⌘S) › New Schedule |
+| Commit with the right email | Git Identity (⇧⌘G) › Check My Projects, then add an identity and its folders |
 | See 5-hour and weekly limits | Click **Show Limits** once; the meters appear on every card |
 | Open the menu bar panel | ⌃⌥M |
 | See every shortcut | ⌘/ in the app; change them in Settings › Keyboard |
@@ -260,6 +267,7 @@ claude-profiles agents                                  # Claude Code sessions b
 claude-profiles activity 7                              # time, prompts and projects
 claude-profiles storage                                 # disk use per profile
 claude-profiles schedule list
+claude-profiles identity                                # who this project commits as, and who it should
 claude-profiles remove Client-Acme --delete-data        # data goes to the Trash
 claude-profiles help
 ```
@@ -293,7 +301,7 @@ When Claude Desktop updates itself, each profile's copy refreshes the next time 
 
 **Uninstall:**
 
-1. Quit Claude Profiles: menu bar › power icon › Quit.
+1. If you use **Stop wrong commits** (Git Identity), turn it off so its hooks are removed from your projects. Then quit Claude Profiles: menu bar › power icon › Quit.
 2. Turn off its login item and scheduled-prompt agent, then delete the app:
 
    ```bash
@@ -325,6 +333,7 @@ When Claude Desktop updates itself, each profile's copy refreshes the next time 
 | A profile doesn't show its Code sessions | Edit the profile › **Claude Code**. "Shared with your main Claude" uses `~/.claude`; "Separate" uses the profile's own folder. Pick the one where its sessions are. |
 | Plan limits say keychain access was declined | Click **Try Again** in the banner and choose **Always Allow** |
 | A scheduled prompt failed with "not signed in" | Schedules › **Set Up…** next to that account, then **Run Now** |
+| "Commit stopped by Claude Profiles" | Run the command it prints, or press **Fix** in Git Identity. If you meant it: `git commit --no-verify` |
 | A shortcut is marked "used by another app" | Settings › Keyboard: record a different one |
 | macOS blocked handing a link to Claude | System Settings › Privacy & Security › Automation › allow Claude Profiles to control Claude |
 
@@ -375,6 +384,7 @@ Where to start for common changes, the rules that keep profiles safe, and how to
 | Spotlight launcher | `~/Applications/Claude <Name>.app` |
 | Types, activity, limits, schedules and run logs | `~/Library/Application Support/claude-profiles/` |
 | Saved prompts | `~/Library/Application Support/claude-profiles/prompts.json` |
+| Git identities | `~/Library/Application Support/claude-profiles/git-identities.json` |
 | Scheduled-prompt timer | `~/Library/LaunchAgents/local.claude-profiles.schedules.plist` |
 | Preferences (shortcuts, order, toggles) | `defaults read local.claude-profiles` |
 

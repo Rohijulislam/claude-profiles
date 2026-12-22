@@ -8,7 +8,7 @@ import Foundation
 /// Spotlight launchers call `launch <slug>` through here.
 enum CLI {
     static let commands: Set<String> = [
-        "list", "ls", "launch", "open", "add", "adopt", "remove", "rm", "types", "colors", "storage", "activity", "limits", "agents", "schedule",
+        "list", "ls", "launch", "open", "add", "adopt", "remove", "rm", "types", "colors", "storage", "activity", "limits", "agents", "schedule", "identity",
         "login-item", "help", "--help", "-h", "version", "--version",
     ]
 
@@ -29,6 +29,7 @@ enum CLI {
             case "limits": limits(rest)
             case "agents": agents()
             case "schedule": try schedule(rest)
+            case "identity": try identity(rest)
             case "colors": print(ProfileColor.palette.map(\.rawValue).joined(separator: " ") + "  (or #RRGGBB)")
             case "login-item": try loginItem(rest)
             case "version", "--version": print(version)
@@ -119,6 +120,27 @@ enum CLI {
             }
         default:
             throw AppError("Unknown: schedule \(sub). Try list, run-due or run <id>.")
+        }
+    }
+
+    /// Who the project in a folder (default: this one) commits as, and
+    /// whether that's right. Fails when it isn't, so scripts can use it.
+    private static func identity(_ args: [String]) throws {
+        let fixing = args.first == "fix"
+        let given = args.first == "fix" || args.first == "check" ? args.dropFirst().first : args.first
+        let folder = given.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).path } ?? FileManager.default.currentDirectoryPath
+        guard case .repo(let root) = GitGuard.repo(at: folder) else { throw AppError("\(folder) isn't in a Git repository.") }
+        let config = GitIdentityConfig.load()
+        let expected = config.isIgnored(root) ? nil : config.identity(for: root)
+        if fixing {
+            guard let expected else { throw AppError("No identity covers this project. Add one in the app, under Git Identity.") }
+            try GitGuard.fix(root, as: expected)
+        }
+        let author = GitGuard.author(in: root)
+        print("\(root)\n  commits as   \(author.map { "\($0.name) <\($0.email)>" } ?? "no email set")")
+        print("  should be    \(expected.map { "\($0.label) <\($0.email)>" } ?? "no identity covers it")")
+        if let expected, author.map({ expected.matches($0.email) }) != true {
+            throw AppError("Wrong Git identity. Run \(name) identity fix to change this project.")
         }
     }
 
@@ -339,6 +361,7 @@ enum CLI {
           \(name) schedule list                     scheduled prompts and their next run
           \(name) schedule run-due                  start every scheduled prompt that's due (launchd calls this)
           \(name) schedule run <id> [--fire <t>]    run one now and wait for it
+          \(name) identity [check|fix] [folder]     which Git email a project commits with, and set it right
           \(name) login-item on|off|status          open the app at login
 
         Shared with the cdp script: same folders, same profiles.

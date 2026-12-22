@@ -45,6 +45,20 @@ and Intel.
   the prompt above your text) lists them, ⌘C copies the highlighted one and ⌘D
   saves what you typed. If nothing matches what follows `/`, it stays as text,
   so Claude's own commands still work. Kept only on this Mac.
+- **Git Identity** (in the sidebar, ⇧⌘G): which name and email each project
+  should commit with. An identity covers folders, and the closest folder wins,
+  so one project can differ from those around it. Every repository you've used
+  with Claude Code, or that sits in one of those folders, is checked: a wrong
+  email shows in the sidebar and menu bar, and as a notification. A project no
+  identity covers is pointed out when its email isn't the one your commits
+  there use. Fix sets `user.name` and `user.email` in that repository only;
+  `~/.gitconfig` is never changed. *Stop wrong commits* (off to start with)
+  adds a pre-commit hook to covered repositories, so `git commit` stops in any
+  terminal or editor. Repositories with their own pre-commit hook or
+  `core.hooksPath` (Husky) are left alone. The hook needs nothing from the app,
+  and turning the setting off removes it. Nothing is read until you click
+  Check My Projects. `ClaudeProfiles identity [check|fix] [folder]` does the
+  same from Terminal.
 - **Scheduled prompts** (Schedules in the sidebar, ⇧⌘S; ⌘S in Ask Anywhere turns
   a prompt into one): a prompt, an account, a project folder and a time:
   once, daily, weekdays or weekly. At that minute Claude Code runs it in that
@@ -199,6 +213,7 @@ Colors: `claude-profiles colors` lists the palette names; `#RRGGBB` works too.
 | Schedules, run logs, limits, activity | `~/Library/Application Support/claude-profiles/` |
 | Profile types | `~/Library/Application Support/claude-profiles/types.json` |
 | Saved prompts | `~/Library/Application Support/claude-profiles/prompts.json` |
+| Git identities | `~/Library/Application Support/claude-profiles/git-identities.json` |
 | App clone | `~/Library/Application Support/claude-profiles/apps/Claude-<slug>.app` |
 | Spotlight launcher | `~/Applications/Claude <Name>.app` |
 

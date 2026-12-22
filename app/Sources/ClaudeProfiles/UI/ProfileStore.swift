@@ -81,6 +81,16 @@ final class ProfileStore: ObservableObject {
     @Published var promptDraft: SavedPrompt?
     private let promptQueue = DispatchQueue(label: "claude-profiles.prompts", qos: .userInitiated)
 
+    /// Which Git identity each project should commit with (see GitGuard).
+    @Published private(set) var gitConfig = GitIdentityConfig.load()
+    @Published private(set) var gitReport: GitGuard.Report?
+    @Published private(set) var gitScanning = false
+    private var gitScanAgain = false
+    private var gitQuiet = true
+    private var gitFolders: Set<String> = []
+    private var lastGitScan = Date.distantPast
+    private let gitQueue = DispatchQueue(label: "claude-profiles.git", qos: .utility)
+
     /// Every Claude Code session from every profile, newest first (see AgentInbox).
     @Published private(set) var agents: [AgentSession] = []
     /// Turns you dismissed from the Inbox; a new turn brings the session back.
@@ -208,6 +218,7 @@ final class ProfileStore: ObservableObject {
         if limitsEnabled { startLimits() }
         startAgents()
         startSchedules()
+        Notifier.shared.onOpenIdentity = { [weak self] in self?.showWindow(.identity) }
     }
 
     // MARK: Refresh
@@ -407,6 +418,7 @@ final class ProfileStore: ObservableObject {
                 self.insightsRunning = false
                 self.insightsProgress = nil
                 if built != self.insights { self.insights = built }
+                self.scanIdentitiesIfDue()
             }
         }
     }
@@ -963,6 +975,143 @@ final class ProfileStore: ObservableObject {
                 let message = error.localizedDescription
                 Task { @MainActor in self?.errorMessage = "Couldn't save your prompts: \(message)" }
             }
+        }
+    }
+
+    // MARK: Git identity
+
+    /// Projects that would commit as the wrong person.
+    var wrongIdentities: [RepoCheck] { gitReport?.repos.filter { $0.state == .wrong } ?? [] }
+
+    /// Where Claude Code has worked, in any account.
+    private var projectFolders: Set<String> {
+        Set(insights.sessions.compactMap(\.cwd) + agents.compactMap(\.folder))
+            .filter { !$0.hasPrefix("/private/tmp/") && !$0.hasPrefix("/private/var/") && !$0.hasPrefix("/tmp/") }
+    }
+
+    func enableIdentities() {
+        var c = gitConfig
+        c.enabled = true
+        commitIdentities(c)
+        Notifier.shared.requestPermission { _ in }
+    }
+
+    func saveIdentity(_ identity: GitIdentity) {
+        var c = gitConfig
+        c.enabled = true
+        if let i = c.identities.firstIndex(where: { $0.id == identity.id }) { c.identities[i] = identity } else { c.identities.append(identity) }
+        commitIdentities(c)
+    }
+
+    func deleteIdentity(_ identity: GitIdentity) {
+        var c = gitConfig
+        c.identities.removeAll { $0.id == identity.id }
+        commitIdentities(c)
+    }
+
+    func setStopCommits(_ on: Bool) {
+        var c = gitConfig
+        c.stopCommits = on
+        commitIdentities(c)
+    }
+
+    func ignoreIdentity(of repo: RepoCheck, _ on: Bool) {
+        var c = gitConfig
+        if on { c.ignore(repo.path) } else { c.ignored.removeAll { $0 == repo.path } }
+        commitIdentities(c)
+    }
+
+    /// "This project commits as …": remembers it and makes it so.
+    func setIdentity(_ identity: GitIdentity, for repo: RepoCheck) {
+        var c = gitConfig
+        c.assign(repo.path, to: identity)
+        commitIdentities(c, scan: false)
+        fixIdentities([(repo.path, identity)])
+    }
+
+    func fixIdentities(_ repos: [RepoCheck]) {
+        fixIdentities(repos.compactMap { r in r.identity.map { (r.path, $0) } })
+    }
+
+    private func fixIdentities(_ jobs: [(String, GitIdentity)]) {
+        gitQueue.async { [weak self] in
+            var problems: [String] = []
+            for (path, identity) in jobs {
+                do { try GitGuard.fix(path, as: identity) } catch { problems.append(error.localizedDescription) }
+            }
+            let message = problems.joined(separator: "\n\n")
+            Task { @MainActor in
+                if !message.isEmpty { self?.errorMessage = message }
+                self?.scanIdentities()
+            }
+        }
+    }
+
+    private func commitIdentities(_ next: GitIdentityConfig, scan: Bool = true) {
+        gitConfig = next
+        saveIdentities()
+        if scan { scanIdentities() }
+    }
+
+    private func saveIdentities() {
+        let config = gitConfig
+        gitQueue.async { [weak self] in
+            do { try config.save() } catch {
+                let message = error.localizedDescription
+                Task { @MainActor in self?.errorMessage = "Couldn't save your Git identities: \(message)" }
+            }
+        }
+    }
+
+    /// In the background: when Claude Code starts in a new folder, and every
+    /// ten minutes for changes made to Git's config elsewhere.
+    private func scanIdentitiesIfDue() {
+        guard gitConfig.enabled, projectFolders != gitFolders || Date().timeIntervalSince(lastGitScan) > 600 else { return }
+        scanIdentities(quiet: false)
+    }
+
+    /// `quiet`: you're looking at the result, so nothing is announced.
+    func scanIdentities(quiet: Bool = true) {
+        guard gitConfig.enabled else { return }
+        gitQuiet = gitScanning ? gitQuiet || quiet : quiet
+        guard !gitScanning else { gitScanAgain = true; return }
+        gitScanning = true
+        lastGitScan = Date()
+        gitFolders = projectFolders
+        let config = gitConfig, folders = gitFolders.sorted()
+        gitQueue.async { [weak self] in
+            let report = GitGuard.scan(config, folders: folders)
+            // A project on a disk that isn't there now still has its hook.
+            let away = config.hooked.filter { !FileManager.default.fileExists(atPath: $0) }
+            Task { @MainActor in
+                guard let self else { return }
+                self.gitScanning = false
+                if self.gitScanAgain {
+                    self.gitScanAgain = false
+                    return self.scanIdentities(quiet: self.gitQuiet)
+                }
+                if report != self.gitReport { self.gitReport = report }
+                let hooked = report.hooked + away
+                if hooked != self.gitConfig.hooked {
+                    self.gitConfig.hooked = hooked
+                    self.saveIdentities()
+                }
+                self.announceIdentities()
+            }
+        }
+    }
+
+    private func announceIdentities() {
+        let wrong = wrongIdentities
+        let known = Set(UserDefaults.standard.stringArray(forKey: SettingKey.identityAlerted) ?? [])
+        let keys = wrong.map(\.alertKey)
+        if Set(keys) != known { UserDefaults.standard.set(keys, forKey: SettingKey.identityAlerted) }
+        guard !gitQuiet else { return }
+        for r in wrong where !known.contains(r.alertKey) {
+            guard let identity = r.identity else { continue }
+            Notifier.shared.post(id: "identity-\(r.path)", title: "Wrong Git email in \(r.name)", subtitle: nil,
+                                 body: "It would commit as \(r.email ?? "no one"), not \(identity.email).",
+                                 profileID: "", sessionID: "", extra: ["identity": r.path])
         }
     }
 

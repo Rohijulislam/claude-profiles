@@ -158,6 +158,16 @@ struct MenuBarContent: View {
                    action: other.map { "Open \($0.displayName)" },
                    perform: other.map { o in { store.launch(o) } })
         }
+        let wrong = store.wrongIdentities
+        if let first = wrong.first, let identity = first.identity {
+            Notice(symbol: "person.text.rectangle", tint: .orange,
+                   text: wrong.count == 1 ? "\(first.name) would commit as \(first.email ?? "no one"), not \(identity.email)."
+                       : "\(wrong.count) projects would commit with the wrong Git email.",
+                   action: "Review") {
+                showMain()
+                store.sidebarRequest = .identity
+            }
+        }
         if !store.outdated.isEmpty {
             Notice(symbol: "arrow.down.circle.fill", tint: .accentColor,
                    text: "Claude was updated. \(store.outdated.count == 1 ? "1 profile updates" : "\(store.outdated.count) profiles update") on next launch.",

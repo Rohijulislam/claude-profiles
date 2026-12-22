@@ -14,7 +14,7 @@ enum EditorMode: Identifiable {
 }
 
 enum SidebarItem: Hashable {
-    case all, running, untyped, activity, inbox, schedules, prompts
+    case all, running, untyped, activity, inbox, schedules, prompts, identity
     case type(String)
 }
 
@@ -55,6 +55,8 @@ struct MainView: View {
                 SchedulesView()
             } else if selection == .prompts {
                 PromptsView()
+            } else if selection == .identity {
+                IdentityView()
             } else {
                 ProfilesPane(selection: selection ?? .all, search: $search,
                              editor: $editor, removing: $removing)
@@ -148,6 +150,9 @@ private struct Sidebar: View {
                 Label("Prompts", systemImage: "bookmark")
                     .badge(store.prompts.count)
                     .tag(SidebarItem.prompts)
+                Label("Git Identity", systemImage: "person.text.rectangle")
+                    .badge(store.wrongIdentities.count)
+                    .tag(SidebarItem.identity)
                 Label("All Profiles", systemImage: "square.grid.2x2")
                     .badge(store.profiles.count)
                     .tag(SidebarItem.all)
@@ -308,6 +313,7 @@ private struct ProfilesPane: View {
         case .inbox: return "Inbox"
         case .schedules: return "Schedules"
         case .prompts: return "Prompts"
+        case .identity: return "Git Identity"
         case .type(let id): return store.types.first { $0.id == id }?.name ?? "Profiles"
         }
     }
@@ -318,7 +324,7 @@ private struct ProfilesPane: View {
         case .all: break
         case .running: list = list.filter { store.isRunning($0) }
         case .untyped: list = list.filter { !$0.isDefault && store.type(of: $0) == nil }
-        case .activity, .inbox, .schedules, .prompts: break
+        case .activity, .inbox, .schedules, .prompts, .identity: break
         case .type(let id): list = list.filter { store.type(of: $0)?.id == id }
         }
         let q = search.trimmingCharacters(in: .whitespaces)

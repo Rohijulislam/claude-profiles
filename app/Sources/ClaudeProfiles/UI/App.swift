@@ -37,6 +37,10 @@ struct ClaudeProfilesApp: App {
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Activity") { store.showWindow(.activity) }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("Git Identity") { store.showWindow(.identity) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .sidebar) {
                 Divider()
                 Button("as Grid") { viewMode = .grid }
                     .keyboardShortcut("1", modifiers: [.command, .control])

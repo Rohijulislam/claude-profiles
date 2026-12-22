@@ -11,6 +11,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Run id of a clicked scheduled-prompt notification.
     var onOpenRun: ((String) -> Void)?
 
+    /// A notification about a project's Git identity was clicked.
+    var onOpenIdentity: (() -> Void)?
+
     private static let category = "agent-session"
     private static let openAction = "open"
 
@@ -80,6 +83,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         if response.actionIdentifier != UNNotificationDismissActionIdentifier, let run = info["run"] as? String {
             DispatchQueue.main.async { self.onOpenRun?(run) }
+        } else if response.actionIdentifier != UNNotificationDismissActionIdentifier, info["identity"] != nil {
+            DispatchQueue.main.async { self.onOpenIdentity?() }
         } else if response.actionIdentifier != UNNotificationDismissActionIdentifier,
            let profile = info["profile"] as? String, let session = info["session"] as? String {
             DispatchQueue.main.async { self.onOpen?(profile, session) }
