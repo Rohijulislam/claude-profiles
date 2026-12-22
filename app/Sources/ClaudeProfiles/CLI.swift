@@ -8,7 +8,7 @@ import Foundation
 /// Spotlight launchers call `launch <slug>` through here.
 enum CLI {
     static let commands: Set<String> = [
-        "list", "ls", "launch", "open", "add", "adopt", "remove", "rm", "types", "colors", "storage", "activity", "limits", "agents", "schedule", "identity",
+        "list", "ls", "launch", "open", "add", "adopt", "remove", "rm", "types", "colors", "storage", "activity", "limits", "agents", "schedule", "identity", "secrets",
         "login-item", "help", "--help", "-h", "version", "--version",
     ]
 
@@ -30,6 +30,7 @@ enum CLI {
             case "agents": agents()
             case "schedule": try schedule(rest)
             case "identity": try identity(rest)
+            case "secrets": try secrets(rest)
             case "colors": print(ProfileColor.palette.map(\.rawValue).joined(separator: " ") + "  (or #RRGGBB)")
             case "login-item": try loginItem(rest)
             case "version", "--version": print(version)
@@ -142,6 +143,20 @@ enum CLI {
         if let expected, author.map({ expected.matches($0.email) }) != true {
             throw AppError("Wrong Git identity. Run \(name) identity fix to change this project.")
         }
+    }
+
+    /// Secrets in what's staged, or with --all in every file Git has. Fails
+    /// when it finds any, so a project's own pre-commit hook can use it.
+    private static func secrets(_ args: [String]) throws {
+        let all = args.contains("--all")
+        let folder = args.first { $0 != "--all" }.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).path } ?? FileManager.default.currentDirectoryPath
+        guard let root = GitTool.line(folder, ["rev-parse", "--show-toplevel"]) else { throw AppError("\(folder) isn't in a Git repository.") }
+        guard let found = try SecretGuard.check(root, all ? .everything : .staged) else {
+            print(all ? "No secrets found." : "No secrets found in what's staged.")
+            return
+        }
+        print(found)
+        throw AppError("Secrets found.")
     }
 
     /// The Agent Inbox in text: every recent Claude Code session by state.
@@ -362,6 +377,7 @@ enum CLI {
           \(name) schedule run-due                  start every scheduled prompt that's due (launchd calls this)
           \(name) schedule run <id> [--fire <t>]    run one now and wait for it
           \(name) identity [check|fix] [folder]     which Git email a project commits with, and set it right
+          \(name) secrets [--all] [folder]          look for keys and passwords in what's staged, or in every file
           \(name) login-item on|off|status          open the app at login
 
         Shared with the cdp script: same folders, same profiles.

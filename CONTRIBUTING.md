@@ -54,6 +54,7 @@ app/Sources/ClaudeProfiles/
 | `AgentInbox.swift`, `Notifier.swift` | Reading Claude's session records into the Inbox; notifications |
 | `Schedules.swift`, `ScheduleRunner.swift` | Scheduled prompts: timing, the launchd agent, running `claude -p` |
 | `GitIdentity.swift` | Git identities: folder rules, checking repositories, the pre-commit hook |
+| `SecretGuard.swift` | Stop secrets: what counts as one, as a shell and awk script the hook carries. |
 | `SavedPrompts.swift` | Saved prompts: the file, search, tags and `{{blanks}}` |
 | `CodeHistory.swift`, `Insights.swift`, `Activity.swift` | Activity numbers from Claude Code transcripts and window time |
 | `Shortcuts.swift`, `HotKey.swift` | Global shortcuts and their defaults |

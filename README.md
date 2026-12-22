@@ -28,6 +28,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 | ✨ **Ask from anywhere** | ⌃⌥A over any app: type, pick the account, open a chat, a Code session in a project, or a Cowork task. |
 | 🔖 **Saved prompts** | Keep the prompts you repeat. ⌃⌥P over any app: find one, fill in its blanks, send it to any account. |
 | 🪪 **Right Git identity** | Flags projects that would commit with the wrong email, fixes them in one click, and can stop the commit. |
+| 🔑 **Secrets stay out of Git** | Stops a commit that would add an API key, a password, a private key or an `.env` file, in any terminal or app. |
 | ⏰ **Scheduled prompts** | Run a prompt on a project at a set time, as any account, even with the app closed. |
 | 🔗 **Sign-in links that land right** | Email, Google and SSO sign-in links ask which profile they're for. |
 | ⌨️ **Keyboard first** | Quick Switch ⌥⌘K, ⌃⌥1–9 per profile, and every shortcut can be changed. |
@@ -42,7 +43,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/git-identity.png" alt="Git Identity: two projects flagged with the wrong email, each with a Fix button"><br><sub><b>Git Identity:</b> projects that would commit with the wrong email, and one click to fix them.</sub></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/commit-stopped.png" alt="Terminal: a commit with the wrong email is stopped, fixed with the printed command, then goes through"><br><sub><b>Stop wrong commits:</b> the commit is blocked in any terminal, with the command that fixes it.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/commit-stopped.png" alt="Terminal: a commit with the wrong email is stopped, fixed with the printed command, then goes through"><br><sub><b>Stop wrong commits:</b> the commit is blocked in any terminal, with the command that fixes it.</sub><br><br><img src="docs/screenshots/secret-stopped.png" alt="Terminal: a commit with a Stripe key in it is stopped, with the file and line it is on and what to do"><br><sub><b>Stop secrets:</b> says where the key is, without repeating it.</sub></td>
   </tr>
 </table>
 
@@ -69,6 +70,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 - **Jump back in:** recent sessions open with one click in the profile they ran in.
 - **Menu bar count:** the menu bar icon shows how many sessions are waiting on you.
 - **Git Identity (⇧⌘G):** say which name and email belong to which folders. Projects set to commit as someone else are flagged, with one click to fix them, and *Stop wrong commits* blocks the commit itself.
+- **Stop secrets** (in Git Identity): a commit that would add an API key, a password, a private key or an `.env` file is stopped, and you're told where it is. The check runs on your Mac and looks only at the lines being added. For a false alarm, put `secret-ok` in a comment on the line, or allow the file.
 
 </details>
 
@@ -233,6 +235,7 @@ Your existing Claude install becomes the **Default** profile. It's never changed
 | See what every Claude Code session needs | ⌃⌥I (Inbox): working, needs you, ready for review, done |
 | Run a prompt at a set time | Schedules (⇧⌘S) › New Schedule |
 | Commit with the right email | Git Identity (⇧⌘G) › Check My Projects, then add an identity and its folders |
+| Keep keys and passwords out of Git | Git Identity (⇧⌘G) › turn on **Stop secrets** |
 | See 5-hour and weekly limits | Click **Show Limits** once; the meters appear on every card |
 | Open the menu bar panel | ⌃⌥M |
 | See every shortcut | ⌘/ in the app; change them in Settings › Keyboard |
@@ -268,6 +271,7 @@ claude-profiles activity 7                              # time, prompts and proj
 claude-profiles storage                                 # disk use per profile
 claude-profiles schedule list
 claude-profiles identity                                # who this project commits as, and who it should
+claude-profiles secrets                                 # keys and passwords in what's staged (--all: in every file)
 claude-profiles remove Client-Acme --delete-data        # data goes to the Trash
 claude-profiles help
 ```
@@ -301,7 +305,7 @@ When Claude Desktop updates itself, each profile's copy refreshes the next time 
 
 **Uninstall:**
 
-1. If you use **Stop wrong commits** (Git Identity), turn it off so its hooks are removed from your projects. Then quit Claude Profiles: menu bar › power icon › Quit.
+1. If you use **Stop wrong commits** or **Stop secrets** (Git Identity), turn them off so their hooks are removed from your projects. Then quit Claude Profiles: menu bar › power icon › Quit.
 2. Turn off its login item and scheduled-prompt agent, then delete the app:
 
    ```bash
@@ -333,7 +337,9 @@ When Claude Desktop updates itself, each profile's copy refreshes the next time 
 | A profile doesn't show its Code sessions | Edit the profile › **Claude Code**. "Shared with your main Claude" uses `~/.claude`; "Separate" uses the profile's own folder. Pick the one where its sessions are. |
 | Plan limits say keychain access was declined | Click **Try Again** in the banner and choose **Always Allow** |
 | A scheduled prompt failed with "not signed in" | Schedules › **Set Up…** next to that account, then **Run Now** |
-| "Commit stopped by Claude Profiles" | Run the command it prints, or press **Fix** in Git Identity. If you meant it: `git commit --no-verify` |
+| "Commit stopped by Claude Profiles: wrong Git identity" | Run the command it prints, or press **Fix** in Git Identity. If you meant it: `git commit --no-verify` |
+| "Commit stopped by Claude Profiles: this looks like a secret" | Move the value to a file Git ignores. Not a secret: put `secret-ok` in a comment on that line, or run the `git config` command it prints to allow the file |
+| Stop secrets doesn't cover a project with its own hooks (Husky) | Add `"/Applications/Claude Profiles.app/Contents/MacOS/ClaudeProfiles" secrets` to its pre-commit hook |
 | A shortcut is marked "used by another app" | Settings › Keyboard: record a different one |
 | macOS blocked handing a link to Claude | System Settings › Privacy & Security › Automation › allow Claude Profiles to control Claude |
 

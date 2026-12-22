@@ -1015,6 +1015,24 @@ final class ProfileStore: ObservableObject {
         commitIdentities(c)
     }
 
+    func setStopSecrets(_ on: Bool) {
+        var c = gitConfig
+        c.stopSecrets = on
+        commitIdentities(c)
+    }
+
+    /// Checks `file` for secrets again.
+    func disallowSecrets(in file: String, of repo: RepoCheck) {
+        gitQueue.async { [weak self] in
+            var message: String?
+            do { try SecretGuard.disallow(file, in: repo.path) } catch { message = error.localizedDescription }
+            Task { @MainActor in
+                if let message { self?.errorMessage = message }
+                self?.scanIdentities()
+            }
+        }
+    }
+
     func ignoreIdentity(of repo: RepoCheck, _ on: Bool) {
         var c = gitConfig
         if on { c.ignore(repo.path) } else { c.ignored.removeAll { $0 == repo.path } }

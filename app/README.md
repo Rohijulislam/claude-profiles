@@ -59,6 +59,20 @@ and Intel.
   and turning the setting off removes it. Nothing is read until you click
   Check My Projects. `ClaudeProfiles identity [check|fix] [folder]` does the
   same from Terminal.
+- **Stop secrets** (in Git Identity, off to start with): the same hook, in every
+  checked repository, stops a commit that would add a secret. Keys with a known
+  shape (Anthropic, OpenAI, AWS, GitHub, GitLab, Slack, Stripe, Google, npm and
+  others), private keys, passwords in URLs, and new `.env`, keystore and SSH key
+  files are always caught; other values only when they look random and are
+  assigned to something named like a password, token or key, outside tests and
+  lock files. It says the file and line, never the value, and reads only what
+  the commit adds. A plain-word password can still get through, and so can one
+  committed with `--no-verify`. False alarms: `secret-ok` on the line, or the
+  file under `claude-profiles.allow` in that repository's own Git config (the
+  message prints the command; the project's ⋯ menu undoes it). Merges aren't
+  checked. `ClaudeProfiles secrets [--all] [folder]` checks what's staged, or
+  every file already in Git, and fails when it finds something, so a project
+  with hooks of its own can call it.
 - **Scheduled prompts** (Schedules in the sidebar, ⇧⌘S; ⌘S in Ask Anywhere turns
   a prompt into one): a prompt, an account, a project folder and a time:
   once, daily, weekdays or weekly. At that minute Claude Code runs it in that

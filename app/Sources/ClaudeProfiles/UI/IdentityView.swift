@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 // Git Identity: who each project commits as, what's wrong, and one click to
-// put it right. See GitGuard for how it's worked out.
+// put it right. See GitGuard for how it's worked out. Also the two checks
+// that can run before each commit (GitHook).
 
 struct IdentityView: View {
     @EnvironmentObject private var store: ProfileStore
@@ -46,7 +47,7 @@ struct IdentityView: View {
                 if config.enabled {
                     notices
                     identities
-                    guardRow
+                    guards
                     projects
                 } else {
                     intro
@@ -99,7 +100,7 @@ struct IdentityView: View {
             Image(systemName: "person.text.rectangle")
                 .font(.system(size: 42, weight: .light)).foregroundStyle(.tertiary)
             Text("Never commit to work with your personal email").font(.title3.weight(.semibold))
-            Text("Say which name and email belong to which folders. Projects set to commit as someone else are flagged before you commit, with one click to fix them.")
+            Text("Say which name and email belong to which folders. Projects set to commit as someone else are flagged before you commit, with one click to fix them. It can also stop commits that contain keys or passwords.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             Button("Check My Projects") { store.enableIdentities() }
                 .buttonStyle(.borderedProminent).controlSize(.large)
@@ -152,35 +153,49 @@ struct IdentityView: View {
         }
     }
 
-    @ViewBuilder
-    private var guardRow: some View {
-        if !config.identities.isEmpty {
-            HStack(spacing: 12) {
-                Image(systemName: config.stopCommits ? "checkmark.shield.fill" : "shield")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(config.stopCommits ? Color.green : .secondary)
-                    .frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Stop wrong commits").font(.system(size: 13, weight: .semibold))
-                    Text(guardDetail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    // MARK: Before each commit
+
+    private var guards: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Before each commit")
+            VStack(spacing: 0) {
+                if !config.identities.isEmpty {
+                    guardRow("Stop wrong commits", symbol: "person.fill.checkmark", on: config.stopCommits, set: store.setStopCommits,
+                             detail: config.stopCommits ? coverage(of: repos.filter { $0.identity != nil })
+                                 : "git commit stops when the email isn't the project's identity.")
+                    Divider().padding(.leading, 54)
                 }
-                Spacer(minLength: 8)
-                Toggle("Stop wrong commits", isOn: Binding(get: { config.stopCommits }, set: store.setStopCommits))
-                    .toggleStyle(.switch).labelsHidden()
+                guardRow("Stop secrets", symbol: "key.fill", on: config.stopSecrets, set: store.setStopSecrets,
+                         detail: config.stopSecrets ? coverage(of: repos)
+                             : "git commit stops when it would add an API key, a password, a private key or an .env file.")
             }
-            .padding(12)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+            Text("Works in any app or terminal, through a small pre-commit hook in each project. Nothing leaves your Mac.")
+                .font(.system(size: 11.5)).foregroundStyle(.tertiary)
         }
     }
 
-    private var guardDetail: String {
-        guard config.stopCommits else {
-            return "Adds a small pre-commit hook to projects under an identity, so git commit stops when the email is wrong, in any app or terminal."
+    private func guardRow(_ title: String, symbol: String, on: Bool, set: @escaping (Bool) -> Void, detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(on ? Color.green : .secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: Binding(get: { on }, set: set)).toggleStyle(.switch).labelsHidden()
         }
-        let own = repos.filter { $0.hook == .own && $0.identity != nil && $0.state != .ignored }.count
-        let on = store.gitReport?.hooked.count ?? 0
+        .padding(12)
+    }
+
+    private func coverage(of repos: [RepoCheck]) -> String {
+        let checked = repos.filter { $0.state != .ignored }
+        let on = checked.filter { $0.hook == .installed }.count, own = checked.filter { $0.hook == .own }.count
         return "On in \(on) project\(on == 1 ? "" : "s")."
-            + (own > 0 ? " \(own) \(own == 1 ? "has its" : "have their") own hooks, which are left alone: you're only warned here." : "")
+            + (own > 0 ? " \(own) \(own == 1 ? "has its" : "have their") own hooks, which are left alone." : "")
     }
 
     // MARK: Projects
@@ -371,6 +386,13 @@ private struct RepoRow: View {
         if !store.gitConfig.identities.isEmpty { Divider() }
         Button(repo.state == .ignored ? "Check This Project" : "Don't Check This Project") {
             store.ignoreIdentity(of: repo, repo.state != .ignored)
+        }
+        if !repo.allowed.isEmpty {
+            Menu("Allowed to Hold Secrets") {
+                ForEach(repo.allowed, id: \.self) { f in
+                    Button("Check \(f) Again") { store.disallowSecrets(in: f, of: repo) }
+                }
+            }
         }
         Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: repo.path)]) }

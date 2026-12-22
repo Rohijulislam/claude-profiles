@@ -9,8 +9,8 @@ import Foundation
 //
 // Checking only reads. Two things write, both only when asked: Fix sets
 // user.name and user.email in that repository's own config, and "Stop wrong
-// commits" adds a pre-commit hook to repositories that have no hooks of
-// their own. ~/.gitconfig is never changed.
+// commits" and "Stop secrets" (see SecretGuard) add a pre-commit hook to
+// repositories that have no hooks of their own. ~/.gitconfig is never changed.
 
 struct GitIdentity: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
@@ -56,6 +56,8 @@ struct GitIdentityConfig: Codable, Equatable {
     /// Repositories not to check.
     var ignored: [String] = []
     var stopCommits = false
+    /// In every checked repository, whether or not an identity covers it.
+    var stopSecrets = false
     /// Repositories holding our hook, so it can be taken out again.
     var hooked: [String] = []
 
@@ -67,6 +69,7 @@ struct GitIdentityConfig: Codable, Equatable {
         identities = try c.decodeIfPresent([GitIdentity].self, forKey: .identities) ?? []
         ignored = try c.decodeIfPresent([String].self, forKey: .ignored) ?? []
         stopCommits = try c.decodeIfPresent(Bool.self, forKey: .stopCommits) ?? false
+        stopSecrets = try c.decodeIfPresent(Bool.self, forKey: .stopSecrets) ?? false
         hooked = try c.decodeIfPresent([String].self, forKey: .hooked) ?? []
     }
 
@@ -153,6 +156,8 @@ struct RepoCheck: Identifiable, Equatable {
     let identity: GitIdentity?
     let state: State
     var hook = Hook.none
+    /// Files the secret check leaves alone there.
+    var allowed: [String] = []
 
     var id: String { path }
     var name: String { (path as NSString).lastPathComponent }
@@ -266,8 +271,9 @@ enum GitGuard {
         let mine = Set((config.identities.map(\.email) + authors.values.compactMap { $0?.email }).map { $0.lowercased() })
         for root in roots {
             var check = self.check(root, author: authors[root] ?? nil, config: config, mine: mine)
-            let wants = config.stopCommits && check.identity != nil && check.state != .ignored
-            check.hook = GitHook.sync(root, identity: wants ? check.identity : nil)
+            let checked = check.state != .ignored
+            check.hook = GitHook.sync(root, identity: config.stopCommits && checked ? check.identity : nil, secrets: config.stopSecrets && checked)
+            if config.stopSecrets && checked { check.allowed = SecretGuard.allowed(in: root) }
             if check.hook == .installed { report.hooked.append(root) }
             report.repos.append(check)
         }
@@ -303,22 +309,25 @@ enum GitGuard {
     }
 }
 
-/// The pre-commit hook. It carries the email it expects and needs nothing
-/// else, so it works with this app closed, moved or deleted. When unsure it
-/// lets the commit through.
+/// The pre-commit hook. It carries everything it needs, so it works with this
+/// app closed, moved or deleted. When unsure it lets the commit through.
 enum GitHook {
-    static let marker = "# Added by Claude Profiles (Git Identity). Safe to delete."
+    /// Earlier versions wrote more after this, so it's matched as a prefix.
+    static let marker = "# Added by Claude Profiles"
 
-    static func script(_ identity: GitIdentity) -> String {
+    static func script(_ identity: GitIdentity?, secrets: Bool) -> String {
+        (["#!/bin/sh\n\(marker). Safe to delete.\nstatus=0"] + [identity.map(identityPart), secrets ? SecretGuard.hookPart : nil].compactMap { $0 } + ["exit $status\n"])
+            .joined(separator: "\n\n")
+    }
+
+    private static func identityPart(_ identity: GitIdentity) -> String {
         func q(_ s: String) -> String { ClaudeCLI.quote(s) }
         let fix = "git config user.name \(q(identity.name)) && git config user.email \(q(identity.email))"
         return """
-        #!/bin/sh
-        \(marker)
         want=\(q(identity.email))
         lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
         for who in AUTHOR COMMITTER; do
-          ident=$(git var "GIT_${who}_IDENT" 2>/dev/null) || exit 0
+          ident=$(git var "GIT_${who}_IDENT" 2>/dev/null) || break
           email=${ident##*<}
           email=${email%%>*}
           if [ "$(lower "$email")" != "$(lower "$want")" ]; then
@@ -329,17 +338,17 @@ enum GitHook {
               printf 'To fix it:       %s\\n' \(q(fix))
               echo "If you meant it: git commit --no-verify"
             } >&2
-            exit 1
+            status=1
+            break
           fi
         done
-        exit 0
-
         """
     }
 
-    /// Adds, updates or (nil) removes our hook. Never touches one it didn't
-    /// write, nor a repository whose hooks live elsewhere (Husky and others).
-    static func sync(_ repo: String, identity: GitIdentity?) -> RepoCheck.Hook {
+    /// Adds, updates or (with nothing to check) removes our hook. Never
+    /// touches one it didn't write, nor a repository whose hooks live
+    /// elsewhere (Husky and others).
+    static func sync(_ repo: String, identity: GitIdentity?, secrets: Bool) -> RepoCheck.Hook {
         let fm = FileManager.default
         guard GitTool.line(repo, ["config", "core.hooksPath"]) == nil,
               let dir = GitTool.line(repo, ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]),
@@ -347,13 +356,13 @@ enum GitHook {
         let file = dir + "/pre-commit"
         let exists = fm.fileExists(atPath: file) || (try? fm.destinationOfSymbolicLink(atPath: file)) != nil
         let current = try? String(contentsOfFile: file, encoding: .utf8)
-        let ours = current?.contains("\n" + marker + "\n") == true
+        let ours = current?.hasPrefix("#!/bin/sh\n" + marker) == true
         if exists && !ours { return .own }
-        guard let identity else {
+        guard identity != nil || secrets else {
             if ours { try? fm.removeItem(atPath: file) }
             return fm.fileExists(atPath: file) ? .installed : .none
         }
-        let script = self.script(identity)
+        let script = self.script(identity, secrets: secrets)
         if current == script, fm.isExecutableFile(atPath: file) { return .installed }
         do {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
