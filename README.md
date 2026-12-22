@@ -26,6 +26,7 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 | 📥 **One inbox for every session** | See which Claude Code sessions in any account are working, waiting on your answer (with the question) or done. Reply jumps straight in. |
 | 📊 **Limits at a glance** | Each account's 5-hour and weekly use, with reset times, and a nudge toward the account with room. |
 | ✨ **Ask from anywhere** | ⌃⌥A over any app: type, pick the account, open a chat, a Code session in a project, or a Cowork task. |
+| 🔖 **Saved prompts** | Keep the prompts you repeat. ⌃⌥P over any app: find one, fill in its blanks, send it to any account. |
 | ⏰ **Scheduled prompts** | Run a prompt on a project at a set time, as any account, even with the app closed. |
 | 🔗 **Sign-in links that land right** | Email, Google and SSO sign-in links ask which profile they're for. |
 | ⌨️ **Keyboard first** | Quick Switch ⌥⌘K, ⌃⌥1–9 per profile, and every shortcut can be changed. |
@@ -69,8 +70,9 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 <summary><b>✨ Ask and automate</b></summary>
 
 - **Ask Anywhere (⌃⌥A):** a prompt bar over any app. Pick the account with Tab, then press ↩ for a chat, ⌘↩ for a Code session in a recent project, or ⌥↩ for a Cowork task. It skips accounts at their limit.
+- **Saved prompts (⌃⌥P):** a library of prompts with tags, pins and search. Write `{{topic}}` for a part that changes and you're asked for it each time; `{{clipboard}}` adds what you copied last. Type `/` in Ask Anywhere to use one, or ⌘D to save what you just typed.
 - **Scheduled prompts:** once, daily, weekdays or weekly, in a chosen folder, as a chosen account, with Read only, Edit files or Auto permissions. They run on time with the app closed and catch up after sleep. Every run's answer and log are kept.
-- **Services menu:** select text in any app › Services › *Ask Claude…*, or right-click a folder in Finder › *New Claude Code Session Here*.
+- **Services menu:** select text in any app › Services › *Ask Claude…* or *Save as Claude Prompt…*, or right-click a folder in Finder › *New Claude Code Session Here*.
 
 </details>
 
@@ -220,6 +222,8 @@ Your existing Claude install becomes the **Default** profile. It's never changed
 | Switch to a profile from anywhere | ⌥⌘K (Quick Switch), type a few letters, press ↩ |
 | Open profile 1–9 | ⌃⌥1 … ⌃⌥9 (in your drag-to-arrange order) |
 | Ask Claude in any account | ⌃⌥A, type, Tab to pick the account, then ↩ for a chat, ⌘↩ for a Code session or ⌥↩ for a Cowork task |
+| Use a saved prompt | ⌃⌥P (or `/` in Ask Claude), type a few letters, press ↩ |
+| Save a prompt | ⌘D in Ask Claude, or Prompts (⇧⌘P) › New Prompt (⌥⌘N) |
 | See what every Claude Code session needs | ⌃⌥I (Inbox): working, needs you, ready for review, done |
 | Run a prompt at a set time | Schedules (⇧⌘S) › New Schedule |
 | See 5-hour and weekly limits | Click **Show Limits** once; the meters appear on every card |
@@ -370,6 +374,7 @@ Where to start for common changes, the rules that keep profiles safe, and how to
 | Its copy of Claude.app (tinted icon) | `~/Library/Application Support/claude-profiles/apps/Claude-<name>.app` |
 | Spotlight launcher | `~/Applications/Claude <Name>.app` |
 | Types, activity, limits, schedules and run logs | `~/Library/Application Support/claude-profiles/` |
+| Saved prompts | `~/Library/Application Support/claude-profiles/prompts.json` |
 | Scheduled-prompt timer | `~/Library/LaunchAgents/local.claude-profiles.schedules.plist` |
 | Preferences (shortcuts, order, toggles) | `defaults read local.claude-profiles` |
 

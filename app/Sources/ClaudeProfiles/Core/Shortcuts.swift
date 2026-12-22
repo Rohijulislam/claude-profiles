@@ -100,18 +100,19 @@ enum KeyNames {
 
 /// Things a global shortcut can do.
 enum ShortcutAction: Hashable, Identifiable {
-    case quickSwitch, ask, inbox, nextProfile, newChat, newCodeSession, continueSession, showMenu, showActivity
+    case quickSwitch, ask, prompts, inbox, nextProfile, newChat, newCodeSession, continueSession, showMenu, showActivity
     case profile(String)
 
     var id: String { key }
 
-    static let globals: [ShortcutAction] = [.quickSwitch, .ask, .inbox, .nextProfile, .newChat, .newCodeSession,
+    static let globals: [ShortcutAction] = [.quickSwitch, .ask, .prompts, .inbox, .nextProfile, .newChat, .newCodeSession,
                                             .continueSession, .showMenu, .showActivity]
 
     var key: String {
         switch self {
         case .quickSwitch: return "quickSwitch"
         case .ask: return "ask"
+        case .prompts: return "prompts"
         case .inbox: return "inbox"
         case .nextProfile: return "nextProfile"
         case .newChat: return "newChat"
@@ -127,6 +128,7 @@ enum ShortcutAction: Hashable, Identifiable {
         switch self {
         case .quickSwitch: return "Quick Switch"
         case .ask: return "Ask Claude"
+        case .prompts: return "Saved prompts"
         case .inbox: return "Open Inbox"
         case .nextProfile: return "Next running profile"
         case .newChat: return "New chat"
@@ -142,6 +144,7 @@ enum ShortcutAction: Hashable, Identifiable {
         switch self {
         case .quickSwitch: return "Search and switch to any profile"
         case .ask: return "Type a prompt, pick the account: chat, Code or Cowork"
+        case .prompts: return "Find a prompt you saved, fill it in and send or copy it"
         case .inbox: return "Every Claude Code session, and what needs you"
         case .nextProfile: return "Cycle through the profiles that are open"
         case .newChat: return "In the profile you're using (or the last one)"
@@ -158,6 +161,7 @@ enum ShortcutAction: Hashable, Identifiable {
         switch self {
         case .quickSwitch: return KeyCombo(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(cmdKey | optionKey))
         case .ask: return KeyCombo(keyCode: UInt32(kVK_ANSI_A), modifiers: ctrlOpt)
+        case .prompts: return KeyCombo(keyCode: UInt32(kVK_ANSI_P), modifiers: ctrlOpt)
         case .inbox: return KeyCombo(keyCode: UInt32(kVK_ANSI_I), modifiers: ctrlOpt)
         case .nextProfile: return KeyCombo(keyCode: UInt32(kVK_ANSI_Grave), modifiers: ctrlOpt)
         case .newChat: return KeyCombo(keyCode: UInt32(kVK_ANSI_N), modifiers: ctrlOpt)
@@ -237,7 +241,14 @@ struct Shortcuts {
             used.insert(c)
             out.append((a, c))
         }
-        for a in ShortcutAction.globals { add(a, combo(for: a)) }
+        // A default never takes a combo you gave something else by hand.
+        let byHand = Set((ShortcutAction.globals + profiles.map { .profile($0.id) })
+            .filter(isCustomized).compactMap(combo(for:)))
+        for a in ShortcutAction.globals {
+            let c = combo(for: a)
+            if !isCustomized(a), let c, byHand.contains(c) { continue }
+            add(a, c)
+        }
         for p in profiles { add(.profile(p.id), combo(for: .profile(p.id))) }
         if positional {
             for (i, p) in profiles.prefix(9).enumerated() where !isCustomized(.profile(p.id)) {

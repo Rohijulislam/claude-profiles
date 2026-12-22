@@ -24,9 +24,10 @@ struct ShortcutsSheet: View {
 
     private let window: [Item] = [
         Item(keys: "⌘N", label: "New profile"),
+        Item(keys: "⌥⌘N", label: "New saved prompt"),
         Item(keys: "⌘K", label: "Quick Switch"),
         Item(keys: "⌘L", label: "Ask Claude"),
-        Item(keys: "⌘F", label: "Search profiles"),
+        Item(keys: "⌘F", label: "Search"),
         Item(keys: "← → ↑ ↓", label: "Select a profile"),
         Item(keys: "↩", label: "Open or bring forward"),
         Item(keys: "Space", label: "Details"),
@@ -42,6 +43,7 @@ struct ShortcutsSheet: View {
     private let navigation: [Item] = [
         Item(keys: "⇧⌘I", label: "Inbox"),
         Item(keys: "⇧⌘S", label: "Schedules"),
+        Item(keys: "⇧⌘P", label: "Prompts"),
         Item(keys: "⌘0", label: "All profiles"),
         Item(keys: "⇧⌘R", label: "Running"),
         Item(keys: "⇧⌘A", label: "Activity"),
@@ -59,6 +61,15 @@ struct ShortcutsSheet: View {
         Item(keys: "⌥↩", label: "New Code session there"),
         Item(keys: "⌘1–9", label: "Jump to result"),
         Item(keys: "esc", label: "Close"),
+    ]
+
+    private let ask: [Item] = [
+        Item(keys: "/", label: "Saved prompts (in an empty box)"),
+        Item(keys: "⌘P", label: "Add a saved prompt to your text"),
+        Item(keys: "⌘D", label: "Save what you typed"),
+        Item(keys: "⌘S", label: "Schedule it"),
+        Item(keys: "⇥", label: "Next account"),
+        Item(keys: "⌘1–3", label: "Chat, Code or Cowork"),
     ]
 
     private let picker: [Item] = [
@@ -84,6 +95,7 @@ struct ShortcutsSheet: View {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 18) {
                         group("Anywhere on your Mac", symbol: "globe", anywhere, empty: "All off. Turn some on in Settings › Keyboard.")
+                        group("Ask Claude", symbol: "sparkles", ask)
                         group("Quick Switch", symbol: "bolt.horizontal.circle", switcher)
                         group("Sign-in picker", symbol: "key", picker)
                     }

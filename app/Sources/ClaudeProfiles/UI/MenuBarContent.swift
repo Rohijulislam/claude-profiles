@@ -54,6 +54,10 @@ struct MenuBarContent: View {
                 MenuBarPanel.close()
                 AskBar.shared.show()
             }
+            HeaderButton(symbol: "bookmark", help: "Saved Prompts" + (store.shortcuts.combo(for: .prompts).map { " (\($0.display))" } ?? "")) {
+                MenuBarPanel.close()
+                AskBar.shared.showPrompts()
+            }
             HeaderButton(symbol: "plus", help: "New Profile") {
                 showMain()
                 store.presentNewProfile = true

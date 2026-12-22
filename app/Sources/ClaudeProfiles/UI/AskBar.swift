@@ -7,6 +7,10 @@ import SwiftUI
 // in that account, with your text already in the box (Claude doesn't send
 // it until you do). Opens from a global shortcut, the menu bar, the Services
 // menu (selected text, or a folder in Finder) and the Inbox.
+//
+// Saved prompts live here too: "/" in an empty box (or ⌘P) lists them, and
+// one with {{blanks}} asks for each in turn. The one text field stays put
+// through all of it, so typing never loses its place.
 
 enum AskMode: String, CaseIterable, Identifiable {
     case chat, code, cowork
@@ -61,9 +65,21 @@ enum AskLink {
     }
 }
 
+/// What the bar's text field is for right now.
+enum AskStage {
+    /// Typing the prompt.
+    case compose
+    /// Searching saved prompts.
+    case pick
+    /// Filling a saved prompt's blanks, one at a time.
+    case fill
+
+    var panelHeight: CGFloat { self == .compose ? 286 : 430 }
+}
+
 @MainActor
 final class AskModel: ObservableObject {
-    @Published var prompt = ""
+    @Published var prompt = "" { didSet { if prompt != oldValue { saved = nil } } }
     @Published var mode = AskMode.chat
     @Published var profileID: String?
     @Published var folder: String?
@@ -73,6 +89,40 @@ final class AskModel: ObservableObject {
     /// Why the chosen account isn't the obvious one, e.g. a limit.
     @Published private(set) var note: String?
 
+    // Saved prompts
+    /// How the list was opened, which is what Escape goes back to.
+    enum PickOrigin { case key, slash, shortcut }
+    @Published private(set) var stage = AskStage.compose
+    @Published var search = "" { didSet { if search != oldValue { pickIndex = 0 } } }
+    @Published var pickIndex = 0
+    private(set) var origin = PickOrigin.key
+    /// The prompt whose blanks are being filled, and what's in them so far.
+    @Published private(set) var filling: SavedPrompt?
+    @Published private(set) var values: [String: String] = [:]
+    @Published private(set) var blanks: [String] = []
+    @Published private(set) var blankIndex = 0
+    @Published var answer = ""
+    /// "Saved as …", until the text changes.
+    @Published private(set) var saved: String?
+
+    /// What the text field edits at this moment.
+    var input: String {
+        get {
+            switch stage {
+            case .compose: return prompt
+            case .pick: return search
+            case .fill: return answer
+            }
+        }
+        set {
+            switch stage {
+            case .compose: prompt = newValue
+            case .pick: search = newValue
+            case .fill: answer = newValue
+            }
+        }
+    }
+
     private var history: [String] { UserDefaults.standard.stringArray(forKey: "askHistory") ?? [] }
     private var historyIndex: Int?
 
@@ -80,6 +130,8 @@ final class AskModel: ObservableObject {
         let store = ProfileStore.shared
         self.prompt = prompt
         self.source = source
+        saved = nil
+        endPrompts()
         self.mode = mode ?? (UserDefaults.standard.string(forKey: "askMode").flatMap(AskMode.init) ?? .chat)
         historyIndex = nil
         folders = Self.recentFolders(store)
@@ -137,6 +189,93 @@ final class AskModel: ObservableObject {
         folder = url.path
     }
 
+    // MARK: Saved prompts
+
+    var picks: [SavedPrompt] { PromptLibrary.search(ProfileStore.shared.prompts, search) }
+
+    func pick(from origin: PickOrigin) {
+        self.origin = origin
+        search = ""
+        pickIndex = 0
+        stage = .pick
+    }
+
+    func movePick(_ delta: Int) {
+        let n = picks.count
+        guard n > 0 else { return }
+        pickIndex = (pickIndex + delta + n) % n
+    }
+
+    /// Back to typing. What followed "/" stays in the box: it may be one of
+    /// Claude's own commands.
+    func leavePicker() {
+        let typed = origin == .slash ? "/" + search : nil
+        endPrompts()
+        if let typed { prompt = typed }
+    }
+
+    /// Nothing saved matches what followed "/", so it's just text.
+    func searchChanged() {
+        if stage == .pick, origin == .slash, picks.isEmpty { leavePicker() }
+    }
+
+    /// Puts a saved prompt in the box, above anything already there, asking
+    /// for its blanks first.
+    func use(_ p: SavedPrompt) {
+        ProfileStore.shared.markPromptUsed(p)
+        if let m = p.mode.flatMap(AskMode.init) { mode = m }
+        values = [:]
+        if let s = NSPasteboard.general.string(forType: .string), !s.isEmpty { values[PromptTemplate.clipboard] = s }
+        blanks = PromptTemplate.blanks(in: p.text).filter { values[PromptTemplate.key($0)] == nil }
+        blankIndex = 0
+        answer = ""
+        filling = p
+        if blanks.isEmpty { finishFilling() } else { stage = .fill }
+    }
+
+    var blank: String? { blanks.indices.contains(blankIndex) ? blanks[blankIndex] : nil }
+
+    /// Keeps the current answer and goes to the next blank (or back). After
+    /// the last one the prompt is ready. A blank left empty stays marked.
+    func nextBlank(_ delta: Int = 1) {
+        keepAnswer()
+        let next = blankIndex + delta
+        guard next < blanks.count else { return finishFilling() }
+        blankIndex = max(0, next)
+        answer = blank.flatMap { values[PromptTemplate.key($0)] } ?? ""
+    }
+
+    func finishFilling() {
+        guard let p = filling else { return }
+        keepAnswer()
+        let text = PromptTemplate.fill(p.text, values)
+        endPrompts()
+        prompt = prompt.isEmpty ? text : text + "\n\n" + prompt
+    }
+
+    private func keepAnswer() {
+        guard let blank else { return }
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        values[PromptTemplate.key(blank)] = text.isEmpty ? nil : text
+    }
+
+    private func endPrompts() {
+        stage = .compose
+        filling = nil
+        values = [:]
+        blanks = []
+        blankIndex = 0
+        answer = ""
+        search = ""
+    }
+
+    func save() {
+        guard let (p, isNew) = ProfileStore.shared.quickSavePrompt(prompt, mode: mode) else { return }
+        saved = isNew ? "Saved as “\(p.title)”" : "Already saved as “\(p.title)”"
+    }
+
+    // MARK: History
+
     /// ↑ in an empty box brings back earlier asks.
     func recall(_ delta: Int) -> Bool {
         let h = history
@@ -179,16 +318,39 @@ final class AskBar {
     private var panel: SwitcherPanel?
     private var monitor: Any?
     private let model = AskModel()
+    private var watching: Set<AnyCancellable> = []
 
     var isVisible: Bool { panel?.isVisible == true }
 
     func toggle() { isVisible ? close() : show() }
+
+    /// The list of saved prompts, over any app.
+    func showPrompts() {
+        show()
+        model.pick(from: .shortcut)
+    }
+
+    func togglePrompts() {
+        guard isVisible else { return showPrompts() }
+        switch model.stage {
+        case .pick: close()
+        case .compose: model.pick(from: .key)
+        case .fill: break
+        }
+    }
+
+    /// The bar with a saved prompt in it, ready to fill in and send.
+    func show(using prompt: SavedPrompt) {
+        show()
+        model.use(prompt)
+    }
 
     func show(prompt: String = "", mode: AskMode? = nil, folder: String? = nil, source: String? = nil) {
         if panel == nil { build() }
         guard let panel else { return }
         QuickSwitcher.shared.close()
         model.reset(prompt: prompt, mode: mode, folder: folder, source: source)
+        resize(to: .compose)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let visible = screen?.visibleFrame {
             let size = panel.frame.size
@@ -206,7 +368,7 @@ final class AskBar {
     }
 
     private func build() {
-        let panel = SwitcherPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: 286),
+        let panel = SwitcherPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: AskStage.compose.panelHeight),
                                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                                   backing: .buffered, defer: false)
         panel.isFloatingPanel = true
@@ -223,10 +385,49 @@ final class AskBar {
             self?.close()
         }
         let root = AskBarView(model: model, send: { [weak self] mode in self?.send(mode) },
-                              close: { [weak self] in self?.close() })
+                              manage: { [weak self] in self?.manage() })
             .environmentObject(ProfileStore.shared)
-        panel.contentView = NSHostingView(rootView: root)
+        let host = NSHostingView(rootView: root)
+        // The panel sets its own size (see resize).
+        host.sizingOptions = []
+        panel.contentView = host
         self.panel = panel
+        model.$stage.removeDuplicates().sink { [weak self] in self?.resize(to: $0) }.store(in: &watching)
+        model.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { self?.syncField() }
+        }.store(in: &watching)
+    }
+
+    /// SwiftUI can leave the old text in a field that's being edited when its
+    /// value becomes empty, as it does going from the prompt to the search or
+    /// from one blank to the next. This puts the right text in at once.
+    private func syncField() {
+        guard let editor = panel?.firstResponder as? NSTextView, !editor.hasMarkedText(),
+              editor.string != model.input else { return }
+        editor.string = model.input
+        editor.setSelectedRange(NSRange(location: (model.input as NSString).length, length: 0))
+        editor.didChangeText()
+    }
+
+    /// Grows or shrinks downwards, so the text field stays where it is.
+    private func resize(to stage: AskStage) {
+        guard let panel, panel.frame.height != stage.panelHeight else { return }
+        var frame = panel.frame
+        frame.origin.y += frame.height - stage.panelHeight
+        frame.size.height = stage.panelHeight
+        panel.setFrame(frame, display: false)
+    }
+
+    private func manage() {
+        close()
+        ProfileStore.shared.showWindow(.prompts)
+    }
+
+    private func copyPick() {
+        let picks = model.picks
+        guard picks.indices.contains(model.pickIndex) else { return }
+        ProfileStore.shared.copyPrompt(picks[model.pickIndex])
+        close()
     }
 
     func send(_ mode: AskMode? = nil) {
@@ -255,6 +456,13 @@ final class AskBar {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            // Letters still being composed (Japanese, Chinese…) own the keys.
+            if (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            switch self.model.stage {
+            case .pick: return self.pickKey(event, mods)
+            case .fill: return self.fillKey(event, mods)
+            case .compose: break
+            }
             switch event.keyCode {
             case 36, 76:
                 if mods.contains(.shift) { return event }
@@ -277,8 +485,17 @@ final class AskBar {
                 }
                 return event
             default:
-                if mods.contains(.command), event.charactersIgnoringModifiers == "s" {
-                    self.schedule()
+                if mods.contains(.command) {
+                    switch event.charactersIgnoringModifiers {
+                    case "s": self.schedule(); return nil
+                    case "p": self.model.pick(from: .key); return nil
+                    case "d": self.model.save(); return nil
+                    default: break
+                    }
+                }
+                if event.characters == "/", mods.isDisjoint(with: [.command, .control]), self.model.prompt.isEmpty,
+                   !ProfileStore.shared.prompts.isEmpty {
+                    self.model.pick(from: .slash)
                     return nil
                 }
                 if mods.contains(.command), let n = Int(event.charactersIgnoringModifiers ?? "") {
@@ -292,34 +509,123 @@ final class AskBar {
             }
         }
     }
+
+    /// Choosing a saved prompt: ↑↓ move, ↩ uses it, ⌘C copies it, ⌘1–9 jump,
+    /// esc (or ⌫ with nothing typed) goes back.
+    private func pickKey(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> NSEvent? {
+        let picks = model.picks
+        switch event.keyCode {
+        case 125: model.movePick(1)
+        case 126: model.movePick(-1)
+        case 48: model.movePick(mods.contains(.shift) ? -1 : 1)
+        case 36, 76:
+            if picks.indices.contains(model.pickIndex) { model.use(picks[model.pickIndex]) }
+        case 53:
+            if model.origin == .shortcut { close() } else { model.leavePicker() }
+        case 51 where model.search.isEmpty:
+            // Deleting the "/" itself.
+            model.pick(from: .key)
+            model.leavePicker()
+        default:
+            guard mods.contains(.command) else { return event }
+            let key = event.charactersIgnoringModifiers ?? ""
+            if key == "c" { copyPick(); return nil }
+            if key == "p" { model.leavePicker(); return nil }
+            guard let n = Int(key), (1...9).contains(n) else { return event }
+            if picks.indices.contains(n - 1) { model.use(picks[n - 1]) }
+        }
+        return nil
+    }
+
+    /// Filling blanks: ↩ or ⇥ for the next, ⇧⇥ back, ⇧↩ a new line, esc
+    /// leaves the rest as they are.
+    private func fillKey(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> NSEvent? {
+        switch event.keyCode {
+        case 36, 76:
+            if mods.contains(.shift) { return event }
+            model.nextBlank()
+        case 48: model.nextBlank(mods.contains(.shift) ? -1 : 1)
+        case 53: model.finishFilling()
+        default: return event
+        }
+        return nil
+    }
 }
 
 struct AskBarView: View {
     @ObservedObject var model: AskModel
     @EnvironmentObject private var store: ProfileStore
     let send: (AskMode?) -> Void
-    let close: () -> Void
+    let manage: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "sparkles")
+                Image(systemName: model.stage == .compose ? "sparkles" : model.stage == .pick ? "bookmark" : "pencil.line")
                     .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(model.profile?.color.swatch ?? .accentColor)
+                    .foregroundStyle(model.stage == .compose ? model.profile?.color.swatch ?? .accentColor : .accentColor)
+                    .frame(width: 24)
                     .padding(.top, 3)
-                TextField(placeholder, text: $model.prompt, axis: .vertical)
+                TextField(placeholder, text: input, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 19))
                     .lineLimit(1...5)
                     .focused($focused)
+                promptButtons.padding(.top, 2)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
             .padding(.bottom, 14)
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxHeight: model.stage == .compose ? .infinity : nil, alignment: .top)
 
-            if let note = model.note ?? model.source.map({ "From \($0)" }) {
+            switch model.stage {
+            case .compose: composer
+            case .pick: PromptPicker(model: model, manage: manage)
+            case .fill: PromptFiller(model: model)
+            }
+        }
+        .frame(width: 680)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(VisualEffect(material: .popover))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .onAppear { focused = true }
+        .onChange(of: model.profileID) { _ in focused = true }
+        .onChange(of: model.stage) { _ in focused = true }
+        .onChange(of: model.search) { _ in model.searchChanged() }
+    }
+
+    /// One field for all three stages; only what it edits changes.
+    private var input: Binding<String> {
+        Binding(get: { model.input }, set: { model.input = $0 })
+    }
+
+    /// Hidden rather than removed when they don't apply: text being edited
+    /// doesn't wrap again when its field changes width.
+    private var promptButtons: some View {
+        let composing = model.stage == .compose
+        let canSave = composing && !model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 4) {
+            PromptIconButton(symbol: model.saved == nil ? "plus.square.on.square" : "checkmark",
+                             help: "Save this prompt (⌘D)") { model.save() }
+                .opacity(canSave ? 1 : 0).disabled(!canSave).accessibilityHidden(!canSave)
+            PromptIconButton(symbol: "bookmark", help: "Saved prompts (⌘P, or / in an empty box)") { model.pick(from: .key) }
+                .opacity(composing ? 1 : 0).disabled(!composing).accessibilityHidden(!composing)
+        }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 0) {
+            if let saved = model.saved {
+                Label(saved, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            } else if let note = model.note ?? model.source.map({ "From \($0)" }) {
                 Label(note, systemImage: model.note != nil ? "gauge.with.needle" : "text.quote")
                     .font(.system(size: 11.5))
                     .foregroundStyle(model.note != nil ? .orange : .secondary)
@@ -348,13 +654,13 @@ struct AskBarView: View {
             .padding(.vertical, 12)
             Divider()
             HStack(spacing: 14) {
-                hint("↩", model.mode == .chat ? "new chat" : model.mode == .code ? "new Code session" : "new Cowork task")
-                hint("⇧↩", "new line")
-                hint("⇥", "account")
-                hint("⌘S", "schedule")
-                hint("⌘1–3", "mode")
-                if model.mode.usesFolder { hint("⌥↑↓", "folder") }
-                hint("esc", "close")
+                KeyHint("↩", model.mode == .chat ? "new chat" : model.mode == .code ? "new Code session" : "new Cowork task")
+                KeyHint("⇧↩", "new line")
+                KeyHint("⇥", "account")
+                KeyHint("⌘S", "schedule")
+                KeyHint("⌘1–3", "mode")
+                if model.mode.usesFolder { KeyHint("⌥↑↓", "folder") }
+                KeyHint("esc", "close")
                 Spacer()
                 Text("Opens as a draft. You send it")
                     .foregroundStyle(.tertiary)
@@ -364,17 +670,16 @@ struct AskBarView: View {
             .padding(.horizontal, 16)
             .frame(height: 30)
         }
-        .frame(width: 680, height: 286)
-        .background(VisualEffect(material: .popover))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
-        .onAppear { focused = true }
-        .onChange(of: model.profileID) { _ in focused = true }
     }
 
     private var placeholder: String {
+        switch model.stage {
+        case .pick: return "Search saved prompts…"
+        case .fill: return model.blank.map { $0.prefix(1).uppercased() + $0.dropFirst() + "…" } ?? ""
+        case .compose: break
+        }
         switch model.mode {
-        case .chat: return "Ask Claude anything…"
+        case .chat: return store.prompts.isEmpty ? "Ask Claude anything…" : "Ask Claude anything, or / for saved prompts"
         case .code: return "What should Claude Code do?"
         case .cowork: return "Describe the task…"
         }
@@ -438,7 +743,15 @@ struct AskBarView: View {
         }
     }
 
-    private func hint(_ key: String, _ label: String) -> some View {
+}
+
+/// A key and what it does, for the row along a panel's bottom edge.
+struct KeyHint: View {
+    let key: String
+    let label: String
+    init(_ key: String, _ label: String) { self.key = key; self.label = label }
+
+    var body: some View {
         HStack(spacing: 4) {
             Text(key)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -452,14 +765,20 @@ struct AskBarView: View {
 }
 
 /// The Services menu entries (right-click › Services in any app):
-/// "Ask Claude…" for selected text and "New Claude Code Session Here" for
-/// folders and files in Finder.
+/// "Ask Claude…" and "Save as Claude Prompt…" for selected text, and "New
+/// Claude Code Session Here" for folders and files in Finder.
 final class ServiceProvider: NSObject {
     @objc func askClaude(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let text = pboard.string(forType: .string) ?? ""
         DispatchQueue.main.async {
             AskBar.shared.show(prompt: text.isEmpty ? "" : text + "\n\n", mode: .chat, source: "selected text")
         }
+    }
+
+    @objc func savePrompt(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let text = (pboard.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        DispatchQueue.main.async { ProfileStore.shared.editPrompt(SavedPrompt(title: "", text: text)) }
     }
 
     @objc func codeHere(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {

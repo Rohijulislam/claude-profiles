@@ -75,6 +75,12 @@ final class ProfileStore: ObservableObject {
     private var schedulesStamp: Date?
     private let scheduleQueue = DispatchQueue(label: "claude-profiles.schedules", qos: .utility)
 
+    /// Prompts you saved to use again (see PromptLibrary).
+    @Published private(set) var prompts = PromptLibrary.load()
+    /// A prompt to open in the editor (from the menus, Ask Anywhere or Services).
+    @Published var promptDraft: SavedPrompt?
+    private let promptQueue = DispatchQueue(label: "claude-profiles.prompts", qos: .userInitiated)
+
     /// Every Claude Code session from every profile, newest first (see AgentInbox).
     @Published private(set) var agents: [AgentSession] = []
     /// Turns you dismissed from the Inbox; a new turn brings the session back.
@@ -749,6 +755,8 @@ final class ProfileStore: ObservableObject {
             QuickSwitcher.shared.toggle()
         case .ask:
             AskBar.shared.toggle()
+        case .prompts:
+            AskBar.shared.togglePrompts()
         case .inbox:
             showWindow(.inbox)
         case .nextProfile:
@@ -896,6 +904,67 @@ final class ProfileStore: ObservableObject {
 
     /// When the newest limits were read, for "Updated 2 min ago".
     var limitsUpdated: Date? { limits.values.map(\.fetchedAt).max() }
+
+    // MARK: Saved prompts
+
+    func savePrompt(_ prompt: SavedPrompt) {
+        var next = prompts
+        if let i = next.firstIndex(where: { $0.id == prompt.id }) { next[i] = prompt } else { next.append(prompt) }
+        commitPrompts(next)
+    }
+
+    /// Saves `text` as it is, named after its first words. Returns the prompt
+    /// and whether it's new: the same text is never saved twice.
+    func quickSavePrompt(_ text: String, mode: AskMode?) -> (prompt: SavedPrompt, isNew: Bool)? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let same = prompts.first(where: { $0.text == text }) { return (same, false) }
+        let p = SavedPrompt(title: PromptLibrary.title(for: text), text: text, mode: mode?.rawValue)
+        savePrompt(p)
+        return (p, true)
+    }
+
+    func deletePrompt(_ prompt: SavedPrompt) {
+        commitPrompts(prompts.filter { $0.id != prompt.id })
+    }
+
+    func togglePin(_ prompt: SavedPrompt) {
+        guard var p = prompts.first(where: { $0.id == prompt.id }) else { return }
+        p.pinned.toggle()
+        savePrompt(p)
+    }
+
+    func markPromptUsed(_ prompt: SavedPrompt) {
+        guard var p = prompts.first(where: { $0.id == prompt.id }) else { return }
+        p.lastUsed = Date()
+        p.useCount += 1
+        savePrompt(p)
+    }
+
+    /// Copies the text as saved, blanks and all.
+    func copyPrompt(_ prompt: SavedPrompt) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt.text, forType: .string)
+        markPromptUsed(prompt)
+    }
+
+    /// Opens the editor in the main window on `draft`.
+    func editPrompt(_ draft: SavedPrompt) {
+        showWindow(.prompts)
+        promptDraft = draft
+    }
+
+    private func commitPrompts(_ next: [SavedPrompt]) {
+        prompts = next
+        promptQueue.async { [weak self] in
+            do {
+                try PromptLibrary.save(next)
+            } catch {
+                let message = error.localizedDescription
+                Task { @MainActor in self?.errorMessage = "Couldn't save your prompts: \(message)" }
+            }
+        }
+    }
 
     // MARK: Scheduled prompts
 

@@ -89,6 +89,13 @@ cat > "$APP/Contents/Info.plist" <<EOF
       <key>NSRequiredContext</key><dict/>
     </dict>
     <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Save as Claude Prompt…</string></dict>
+      <key>NSMessage</key><string>savePrompt</string>
+      <key>NSPortName</key><string>$PRODUCT</string>
+      <key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
+      <key>NSRequiredContext</key><dict/>
+    </dict>
+    <dict>
       <key>NSMenuItem</key><dict><key>default</key><string>New Claude Code Session Here</string></dict>
       <key>NSMessage</key><string>codeHere</string>
       <key>NSPortName</key><string>$PRODUCT</string>

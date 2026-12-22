@@ -35,6 +35,16 @@ and Intel.
   project folders, ⌥↩ a Cowork task, with your text as the draft. If the
   account you're in is at its limit, it picks the one with room. ↑ recalls
   earlier asks.
+- **Saved prompts** (Prompts in the sidebar, ⇧⌘P; ⌃⌥P from any app): a
+  library of the prompts you repeat, with tags, pins, search and sorting.
+  Click one to open it in Ask Anywhere. `{{topic}}` marks a part that changes:
+  you're asked for each one, with the finished prompt shown as you type.
+  `{{clipboard}}` is filled with what you copied last. A prompt can always open
+  as a chat, Code session or Cowork task, or be copied, duplicated or
+  scheduled. In Ask Anywhere, `/` in an empty box (or ⌘P any time, which puts
+  the prompt above your text) lists them, ⌘C copies the highlighted one and ⌘D
+  saves what you typed. If nothing matches what follows `/`, it stays as text,
+  so Claude's own commands still work. Kept only on this Mac.
 - **Scheduled prompts** (Schedules in the sidebar, ⇧⌘S; ⌘S in Ask Anywhere turns
   a prompt into one): a prompt, an account, a project folder and a time:
   once, daily, weekdays or weekly. At that minute Claude Code runs it in that
@@ -46,7 +56,8 @@ and Intel.
   its email filled in). Run Now, Stop, pause, per-run results and logs, a
   notification when done, and Continue in Claude or Terminal.
   `ClaudeProfiles schedule list` shows them.
-- **Services menu**: select text in any app › Services › "Ask Claude…", or
+- **Services menu**: select text in any app › Services › "Ask Claude…" or
+  "Save as Claude Prompt…", or
   right-click a folder in Finder › Services › "New Claude Code Session Here".
 - **Claude Code data per profile** (Edit › Claude Code): *Shared with your
   main Claude* uses ~/.claude, the same as opening a profile from Terminal with
@@ -187,6 +198,7 @@ Colors: `claude-profiles colors` lists the palette names; `#RRGGBB` works too.
 | Claude Code data, "Shared" (and Default) | `~/.claude/` |
 | Schedules, run logs, limits, activity | `~/Library/Application Support/claude-profiles/` |
 | Profile types | `~/Library/Application Support/claude-profiles/types.json` |
+| Saved prompts | `~/Library/Application Support/claude-profiles/prompts.json` |
 | App clone | `~/Library/Application Support/claude-profiles/apps/Claude-<slug>.app` |
 | Spotlight launcher | `~/Applications/Claude <Name>.app` |
 

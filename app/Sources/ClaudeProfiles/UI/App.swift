@@ -17,9 +17,11 @@ struct ClaudeProfilesApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Profile…") { store.presentNewProfile = true }
                     .keyboardShortcut("n")
+                Button("New Saved Prompt…") { store.editPrompt(SavedPrompt(title: "", text: "")) }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
             }
             CommandGroup(after: .textEditing) {
-                Button("Find Profiles…") { WindowSearch.focus() }
+                Button("Find…") { WindowSearch.focus() }
                     .keyboardShortcut("f")
             }
             CommandGroup(before: .sidebar) {
@@ -27,6 +29,8 @@ struct ClaudeProfilesApp: App {
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Schedules") { store.showWindow(.schedules) }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                Button("Prompts") { store.showWindow(.prompts) }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("All Profiles") { store.showWindow(.all) }
                     .keyboardShortcut("0")
                 Button("Running") { store.showWindow(.running) }
