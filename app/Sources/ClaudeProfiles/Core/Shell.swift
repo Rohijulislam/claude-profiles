@@ -25,6 +25,9 @@ func shell(_ tool: String, _ args: [String], env: [String: String] = [:]) throws
     let out = Pipe(), err = Pipe()
     p.standardOutput = out
     p.standardError = err
+    // waitUntilExit polls, adding some 65 ms to even the quickest tool.
+    let exited = DispatchSemaphore(value: 0)
+    p.terminationHandler = { _ in exited.signal() }
     try p.run()
     var errData = Data()
     let group = DispatchGroup()
@@ -35,7 +38,7 @@ func shell(_ tool: String, _ args: [String], env: [String: String] = [:]) throws
     }
     let outData = out.fileHandleForReading.readDataToEndOfFile()
     group.wait()
-    p.waitUntilExit()
+    exited.wait()
     return ShellResult(status: p.terminationStatus,
                        out: String(decoding: outData, as: UTF8.self),
                        err: String(decoding: errData, as: UTF8.self))
