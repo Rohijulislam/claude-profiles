@@ -11,6 +11,10 @@ Work, personal, one per client: each with its own sign-in, chats, settings and D
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+<a href="https://github.com/Rohijulislam/claude-profiles/blob/main/docs/claude-profiles.mp4"><img src="docs/screenshots/video.png" alt="Play the video: Claude Profiles in 50 seconds" width="880"></a>
+
+<sub>▶ <a href="https://github.com/Rohijulislam/claude-profiles/blob/main/docs/claude-profiles.mp4"><b>Watch the video</b></a> (50 seconds, with sound), or see the app itself below.</sub>
+
 <img src="docs/screenshots/demo.gif" alt="A tour of Claude Profiles: the Inbox, profiles with plan limits, Quick Switch, Ask Anywhere, scheduled prompts and Activity" width="880">
 
 </div>
